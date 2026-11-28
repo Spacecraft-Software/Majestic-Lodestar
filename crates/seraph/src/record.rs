@@ -104,11 +104,14 @@ pub fn args_digest(args: &Value) -> String {
 
 /// Canonical JSON: object keys sorted by their UTF-8 bytes at every depth,
 /// no insignificant whitespace, strings escaped as `serde_json` escapes
-/// them, numbers in `serde_json`'s shortest form.
+/// them, integers in decimal, other numbers in Rust's shortest round-trip
+/// form.
 ///
-/// The ordering is done here rather than inherited from `serde_json`'s map
-/// type, whose order depends on a cargo feature another crate in the build
-/// can switch on; a hash must not change with the dependency graph.
+/// Key order and number form are both decided here rather than inherited
+/// from `serde_json`, whose map order and number printing depend on cargo
+/// features (`preserve_order`, `arbitrary_precision`) another crate in the
+/// build can switch on; a digest must not change with the dependency
+/// graph.
 #[must_use]
 pub fn canonical_json(value: &Value) -> String {
     let mut out = String::new();
@@ -120,7 +123,7 @@ fn write_canonical(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::Number(n) => out.push_str(&canonical_number(n)),
         Value::String(s) => out.push_str(&quote(s)),
         Value::Array(items) => {
             out.push('[');
@@ -146,6 +149,18 @@ fn write_canonical(value: &Value, out: &mut String) {
             }
             out.push('}');
         }
+    }
+}
+
+fn canonical_number(n: &serde_json::Number) -> String {
+    if let Some(u) = n.as_u64() {
+        u.to_string()
+    } else if let Some(i) = n.as_i64() {
+        i.to_string()
+    } else if let Some(f) = n.as_f64() {
+        format!("{f:?}")
+    } else {
+        n.to_string()
     }
 }
 

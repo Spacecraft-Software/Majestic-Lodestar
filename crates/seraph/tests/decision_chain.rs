@@ -39,6 +39,7 @@ fn policy() -> Policy {
         (Capability::BufferEditPropose, PolicyResult::RequireApproval),
         (Capability::FileWriteInSession, PolicyResult::Allow),
     ])
+    .expect("no duplicate rules")
 }
 
 fn request(id: &str, capability: Capability) -> Request {
@@ -237,6 +238,124 @@ fn an_unpersistable_record_fails_the_gate_closed() {
     assert!(matches!(result, Err(GateError::AuditUnavailable(_))));
     assert_eq!(gate.chain().head(), head);
     assert!(gate.chain().is_empty());
+    // F6 is a state: the gate refuses every later decision too.
+    let again = gate.decide(&request("r2", Capability::FileRead));
+    assert!(matches!(again, Err(GateError::Failed)));
+}
+
+/// Review of #3, finding 2: a resumed chain carries its last timestamp, so
+/// a clock that stepped back across a restart cannot mint a record the
+/// verifier rejects.
+#[test]
+fn timestamps_stay_monotone_across_a_resume() {
+    let mut first = gate("s9");
+    let _ = first
+        .decide(&request("r1", Capability::FileRead))
+        .expect("decides");
+    let records = first.sink().clone();
+    let chain = Chain::resume("s9", &records).expect("resumes");
+    let mut resumed = Gate::with_clock(
+        chain,
+        policy(),
+        records,
+        Script(vec![at("2026-11-28T08:00:00Z")], Cell::new(0)),
+    );
+    let _ = resumed
+        .decide(&request("r2", Capability::FileRead))
+        .expect("decides");
+    let trail = resumed.sink();
+    assert_eq!(trail[1].ts, trail[0].ts);
+    chain::verify("s9", trail).expect("the resumed trail verifies");
+}
+
+/// Review of #3, findings 1, 3 and 4: the file sink appends to a file it
+/// opens itself, and a resumed session continues the same trail.
+#[test]
+fn the_file_sink_appends_and_resumes() {
+    let dir = std::env::temp_dir().join(format!("seraph-sink-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("audit.jsonl");
+    let _ = std::fs::remove_file(&path);
+    {
+        let sink = seraph::gate::JsonLinesSink::open(&path).expect("opens");
+        let mut gate = Gate::new("s10", policy(), sink);
+        for i in 0..3 {
+            let _ = gate
+                .decide(&request(&format!("r{i}"), Capability::FileRead))
+                .expect("decides");
+        }
+    }
+    let read = || -> Vec<DecisionRecord> {
+        std::fs::read_to_string(&path)
+            .expect("reads")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("a record"))
+            .collect()
+    };
+    let records = read();
+    assert_eq!(records.len(), 3);
+    let chain = Chain::resume("s10", &records).expect("resumes");
+    let sink = seraph::gate::JsonLinesSink::open(&path).expect("reopens");
+    let mut gate = Gate::with_clock(chain, policy(), sink, seraph::gate::SystemClock);
+    let _ = gate
+        .decide(&request("r3", Capability::FileRead))
+        .expect("decides");
+    let all = read();
+    assert_eq!(all.len(), 4, "the reopened sink appended, never overwrote");
+    chain::verify("s10", &all).expect("the whole trail verifies");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_capability_with_two_rules_is_refused() {
+    let result = Policy::new([
+        (Capability::FileWriteOutsideSession, PolicyResult::Deny),
+        (Capability::FileWriteOutsideSession, PolicyResult::Allow),
+    ]);
+    assert_eq!(
+        result,
+        Err(seraph::gate::DuplicateRule(
+            Capability::FileWriteOutsideSession
+        ))
+    );
+}
+
+#[test]
+fn a_request_debug_shows_the_digest_not_the_args() {
+    let mut req = request("r1", Capability::FileRead);
+    req.args = json!({"token": "s3cr3t-value"});
+    let shown = format!("{req:?}");
+    assert!(!shown.contains("s3cr3t-value"), "{shown}");
+    assert!(shown.contains("args_digest"), "{shown}");
+}
+
+#[test]
+fn verification_rejects_malformed_records() {
+    let mut gate = gate("s11");
+    let _ = gate
+        .decide(&request("r1", Capability::FileRead))
+        .expect("decides");
+    let mut bad_ts = gate.sink().clone();
+    bad_ts[0].ts = "2026-11-28 10:00:00".into();
+    assert!(matches!(
+        chain::verify("s11", &bad_ts),
+        Err(ChainError::Malformed { index: 0, .. })
+    ));
+    let mut bad_digest = gate.sink().clone();
+    bad_digest[0].args_digest = "XYZ".into();
+    assert!(matches!(
+        chain::verify("s11", &bad_digest),
+        Err(ChainError::Malformed { index: 0, .. })
+    ));
+}
+
+#[test]
+fn canonical_numbers_do_not_depend_on_serde_json_features() {
+    let doc = json!({"u": 7, "i": -3, "f": 1.5, "big": 1e300});
+    assert_eq!(
+        seraph::record::canonical_json(&doc),
+        r#"{"big":1e300,"f":1.5,"i":-3,"u":7}"#
+    );
 }
 
 #[test]

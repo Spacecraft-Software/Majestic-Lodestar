@@ -660,6 +660,7 @@ dependencies = [
  "blake3",
  "datum",
  "jiff",
+ "seraph",
  "serde",
  "serde_json",
  "thiserror",

@@ -8,7 +8,19 @@
 //! the first record's is the session's [`genesis`] value, a BLAKE3 key
 //! derivation over the session id, so a chain cannot be spliced onto
 //! another session's. Verification walks the records and fails at the
-//! first one that does not link.
+//! first one that does not link, is malformed, or is timestamped before its
+//! predecessor.
+//!
+//! # What the chain does not yet prove
+//!
+//! The chain is unkeyed: it detects an edit, insertion, deletion or
+//! reordering *inside* a trail, but a writer of the audit file can compute
+//! the genesis and forge a whole self-consistent history, and truncating
+//! the tail leaves a valid shorter chain. The contract's answer is the
+//! signed `seraph.anchor.v1` checkpoint (Ed25519 now, ML-DSA-65 per §4)
+//! that verification walks from (PRD #1 §6.3); it lands with the M3
+//! enforcement pass. Until then, no security claim rests on [`verify`]
+//! alone.
 
 use crate::record::{DecisionRecord, record_hash};
 
@@ -48,6 +60,14 @@ pub enum ChainError {
         /// The record's position.
         index: usize,
     },
+    /// A record's timestamp or a digest field is not in the pinned form.
+    #[error("record {index} is malformed: {what}")]
+    Malformed {
+        /// The record's position.
+        index: usize,
+        /// Which field.
+        what: &'static str,
+    },
 }
 
 /// Verifies a session's records in order, returning the chain head — the
@@ -58,8 +78,16 @@ pub enum ChainError {
 /// Returns the first record that belongs to another session, does not link
 /// to its predecessor, or is timestamped before it.
 pub fn verify(session_id: &str, records: &[DecisionRecord]) -> Result<String, ChainError> {
+    walk(session_id, records).map(|(head, _)| head)
+}
+
+/// Verifies and returns the head and the last record's timestamp.
+fn walk(
+    session_id: &str,
+    records: &[DecisionRecord],
+) -> Result<(String, Option<jiff::Timestamp>), ChainError> {
     let mut head = genesis(session_id);
-    let mut last_ts: Option<&str> = None;
+    let mut last_ts: Option<jiff::Timestamp> = None;
     for (index, record) in records.iter().enumerate() {
         if record.session_id != session_id {
             return Err(ChainError::WrongSession {
@@ -68,30 +96,40 @@ pub fn verify(session_id: &str, records: &[DecisionRecord]) -> Result<String, Ch
                 found: record.session_id.clone(),
             });
         }
+        if !is_hex64(&record.prev_hash) || !is_hex64(&record.args_digest) {
+            return Err(ChainError::Malformed {
+                index,
+                what: "prev_hash and args_digest are 64 lowercase hex characters",
+            });
+        }
         if record.prev_hash != head {
             return Err(ChainError::Broken { index });
         }
-        if let Some(prev) = last_ts
-            && !timestamp_not_before(&record.ts, prev)
-        {
+        let ts = parse_ts(&record.ts).ok_or(ChainError::Malformed {
+            index,
+            what: "ts is ISO 8601 UTC with a Z suffix",
+        })?;
+        if last_ts.is_some_and(|prev| ts < prev) {
             return Err(ChainError::TimeTravel { index });
         }
-        last_ts = Some(&record.ts);
+        last_ts = Some(ts);
         head = record_hash(record);
     }
-    Ok(head)
+    Ok((head, last_ts))
 }
 
-/// True when `ts` is at or after `prev`. Both are the UTC `Z` form the
-/// schema pins; a timestamp that does not parse is treated as out of order.
-fn timestamp_not_before(ts: &str, prev: &str) -> bool {
-    match (
-        ts.parse::<jiff::Timestamp>(),
-        prev.parse::<jiff::Timestamp>(),
-    ) {
-        (Ok(a), Ok(b)) => a >= b,
-        _ => false,
+/// Parses the schema's `ts` form: ISO 8601, UTC, a literal `Z`.
+fn parse_ts(ts: &str) -> Option<jiff::Timestamp> {
+    if !ts.ends_with('Z') {
+        return None;
     }
+    ts.parse().ok()
+}
+
+fn is_hex64(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The running head of one session's chain.
@@ -100,6 +138,7 @@ pub struct Chain {
     session_id: String,
     head: String,
     len: usize,
+    last_ts: Option<jiff::Timestamp>,
 }
 
 impl Chain {
@@ -112,6 +151,7 @@ impl Chain {
             session_id,
             head,
             len: 0,
+            last_ts: None,
         }
     }
 
@@ -125,11 +165,12 @@ impl Chain {
         records: &[DecisionRecord],
     ) -> Result<Self, ChainError> {
         let session_id = session_id.into();
-        let head = verify(&session_id, records)?;
+        let (head, last_ts) = walk(&session_id, records)?;
         Ok(Self {
             session_id,
             head,
             len: records.len(),
+            last_ts,
         })
     }
 
@@ -151,32 +192,48 @@ impl Chain {
         self.len
     }
 
+    /// The last record's timestamp, which the next one may not precede.
+    #[must_use]
+    pub fn last_ts(&self) -> Option<jiff::Timestamp> {
+        self.last_ts
+    }
+
     /// True before the first record.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Advances the head past `record`, which must cite the current head.
+    /// Advances the head past `record`, which must extend this chain.
     /// Returns the record's hash.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Panics if `record` does not cite the current head or names another
-    /// session — records are minted by [`crate::gate::Gate`] from this
-    /// chain, so a mismatch is a bug.
-    pub fn advance(&mut self, record: &DecisionRecord) -> String {
-        assert_eq!(
-            record.prev_hash, self.head,
-            "record does not cite the chain head"
-        );
-        assert_eq!(
-            record.session_id, self.session_id,
-            "record from another session"
-        );
+    /// The same checks [`verify`] applies to one more record; the chain is
+    /// unchanged on error.
+    pub fn advance(&mut self, record: &DecisionRecord) -> Result<String, ChainError> {
+        let index = self.len;
+        if record.session_id != self.session_id {
+            return Err(ChainError::WrongSession {
+                index,
+                expected: self.session_id.clone(),
+                found: record.session_id.clone(),
+            });
+        }
+        if record.prev_hash != self.head {
+            return Err(ChainError::Broken { index });
+        }
+        let ts = parse_ts(&record.ts).ok_or(ChainError::Malformed {
+            index,
+            what: "ts is ISO 8601 UTC with a Z suffix",
+        })?;
+        if self.last_ts.is_some_and(|prev| ts < prev) {
+            return Err(ChainError::TimeTravel { index });
+        }
         let hash = record_hash(record);
         self.head.clone_from(&hash);
         self.len += 1;
-        hash
+        self.last_ts = Some(ts);
+        Ok(hash)
     }
 }

@@ -22,8 +22,13 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
+[features]
+# The in-memory, non-durable RecordSink, for tests only.
+test-util = []
+
 [dev-dependencies]
 datum.workspace = true
+seraph = { path = ".", features = ["test-util"] }
 
 [lints]
 workspace = true
