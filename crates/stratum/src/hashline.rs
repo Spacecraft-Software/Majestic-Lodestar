@@ -780,17 +780,18 @@ fn last_ending(
 ) -> Ending {
     let mut end = work_len;
     loop {
-        if end == 0 {
-            return Ending::None;
-        }
         // An insertion at `end` lands after any rewrite ending there; of
         // several, the last-submitted is last. In application order the
-        // insertions at one offset run last-submitted first.
+        // insertions at one offset run last-submitted first. Offset 0 is no
+        // exception: lines inserted before line 1 may be all that is left.
         if let Some(insertion) = edits
             .iter()
             .find(|e| e.range.is_empty() && e.range.start == end && !e.text.is_empty())
         {
             return insertion.ending;
+        }
+        if end == 0 {
+            return Ending::None;
         }
         match edits
             .iter()

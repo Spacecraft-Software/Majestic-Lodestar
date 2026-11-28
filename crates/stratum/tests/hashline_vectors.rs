@@ -312,6 +312,68 @@ fn line_zero_with_another_tag_is_stale_even_on_an_empty_buffer() {
     }
 }
 
+/// Re-review of #2: when every original line goes and lines are inserted
+/// before line 1, those lines are what is left, and the last of them takes
+/// the buffer's original final-terminator state.
+#[test]
+fn insertions_before_line_one_survive_deleting_every_line() {
+    let rope = Rope::from("a");
+    let ops = [
+        Op::InsertBefore {
+            at: tagged(&rope, 1),
+            text: "x".into(),
+        },
+        Op::Delete {
+            at: tagged(&rope, 1),
+        },
+    ];
+    assert_eq!(applied_text("a", &ops), "x");
+
+    let rope = Rope::from("a\nb");
+    let span = Span {
+        first: tagged(&rope, 1),
+        last: tagged(&rope, 2),
+    };
+    let ops = [
+        Op::InsertBefore {
+            at: tagged(&rope, 1),
+            text: "x".into(),
+        },
+        Op::DeleteSpan { span },
+    ];
+    assert_eq!(applied_text("a\nb", &ops), "x");
+
+    let rope = Rope::from("a\nb\nc");
+    let span = Span {
+        first: tagged(&rope, 1),
+        last: tagged(&rope, 3),
+    };
+    let ops = [
+        Op::InsertBefore {
+            at: tagged(&rope, 1),
+            text: "p\nq".into(),
+        },
+        Op::ReplaceSpan {
+            span,
+            text: String::new(),
+        },
+    ];
+    assert_eq!(applied_text("a\nb\nc", &ops), "p\nq");
+
+    // A terminated buffer keeps its terminator the same way.
+    let rope = Rope::from("a\n");
+    let ops = [
+        Op::InsertBefore {
+            at: tagged(&rope, 1),
+            text: "x".into(),
+        },
+        Op::Delete {
+            at: tagged(&rope, 1),
+        },
+    ];
+    assert_eq!(applied_text("a\n", &ops), "x\n");
+}
+
 /// An empty edit set is a no-op on every buffer shape (Hashline §8).
 #[test]
 fn an_empty_set_changes_no_buffer() {
@@ -531,4 +593,150 @@ fn single_ops_match_the_line_list_model() {
         checked += 1;
     }
     assert_eq!(checked, 4000);
+}
+
+/// Multi-op sets against a boundary model: at each boundary between
+/// original lines, the insertions there in submission order, then the
+/// rewrite starting there (at most one — overlapping sets are rejected),
+/// else the original line. Sets the implementation rejects as overlapping
+/// are skipped; every other set must match byte for byte.
+#[test]
+fn multi_op_sets_match_the_boundary_model() {
+    use stratum::lines::Ending;
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from((self.0 >> 33) % (n.max(1) as u64)).expect("fits")
+        }
+    }
+    enum Shape {
+        Insert(usize, model::Lines),
+        Rewrite(usize, usize, model::Lines),
+    }
+    const PIECES: &[&str] = &["a", "b", "\r", "\n", "\r\n"];
+    let mut rng = Rng(0xD1FF);
+    let (mut compared, mut skipped) = (0, 0);
+    for _ in 0..6000 {
+        let buffer: String = (0..1 + rng.below(8))
+            .map(|_| PIECES[rng.below(PIECES.len())])
+            .collect();
+        let rope = Rope::from(buffer.as_str());
+        let mut lines = model::parse(&buffer);
+        let n = lines.len();
+        if n == 0 {
+            continue;
+        }
+        let original = lines.clone();
+        if lines[n - 1].1 == Ending::None {
+            lines[n - 1].1 = model::term_for(&original, n);
+        }
+        let mut ops = Vec::new();
+        let mut shapes = Vec::new();
+        for _ in 0..2 + rng.below(2) {
+            let i = 1 + rng.below(n);
+            let j = i + rng.below(n - i + 1);
+            let text: String = (0..rng.below(3))
+                .map(|_| ["x", "\n", "y"][rng.below(3)])
+                .collect();
+            let span = Span {
+                first: tagged(&rope, i),
+                last: tagged(&rope, j),
+            };
+            match rng.below(6) {
+                0 => {
+                    shapes.push(Shape::Rewrite(
+                        i,
+                        i,
+                        model::payload(&text, model::term_for(&original, i)),
+                    ));
+                    ops.push(Op::Replace {
+                        at: tagged(&rope, i),
+                        text,
+                        col_range: None,
+                    });
+                }
+                1 => {
+                    let new = if text.is_empty() {
+                        Vec::new()
+                    } else {
+                        model::payload(&text, model::term_for(&original, j))
+                    };
+                    shapes.push(Shape::Rewrite(i, j, new));
+                    ops.push(Op::ReplaceSpan { span, text });
+                }
+                2 => {
+                    shapes.push(Shape::Insert(
+                        i,
+                        model::payload(&text, model::term_for(&original, i)),
+                    ));
+                    ops.push(Op::InsertAfter {
+                        at: tagged(&rope, i),
+                        text,
+                    });
+                }
+                3 => {
+                    shapes.push(Shape::Insert(
+                        i - 1,
+                        model::payload(&text, model::term_for(&original, i)),
+                    ));
+                    ops.push(Op::InsertBefore {
+                        at: tagged(&rope, i),
+                        text,
+                    });
+                }
+                4 => {
+                    shapes.push(Shape::Rewrite(i, i, Vec::new()));
+                    ops.push(Op::Delete {
+                        at: tagged(&rope, i),
+                    });
+                }
+                _ => {
+                    shapes.push(Shape::Rewrite(i, j, Vec::new()));
+                    ops.push(Op::DeleteSpan { span });
+                }
+            }
+        }
+        let outcome = hashline::apply(&rope, &ops);
+        if matches!(&outcome, Outcome::Rejected(r) if r.code == hashline::RejectionCode::EditOverlap)
+        {
+            skipped += 1;
+            continue;
+        }
+        let mut out = Vec::new();
+        let mut k = 0;
+        while k <= n {
+            for shape in &shapes {
+                if let Shape::Insert(b, new) = shape
+                    && *b == k
+                {
+                    out.extend(new.iter().cloned());
+                }
+            }
+            if k == n {
+                break;
+            }
+            if let Some(Shape::Rewrite(_, b, new)) = shapes
+                .iter()
+                .find(|s| matches!(s, Shape::Rewrite(a, _, _) if *a == k + 1))
+            {
+                out.extend(new.iter().cloned());
+                k = *b;
+            } else {
+                out.push(lines[k].clone());
+                k += 1;
+            }
+        }
+        let want = model::finish(&original, out);
+        let got = match outcome {
+            Outcome::Applied(after) => after.to_string(),
+            other => panic!("buffer {buffer:?}, ops {ops:?}: {other:?}"),
+        };
+        assert_eq!(got, want, "buffer {buffer:?}, ops {ops:?}");
+        compared += 1;
+    }
+    assert!(compared > 2000, "compared {compared}, skipped {skipped}");
 }
