@@ -78,6 +78,13 @@ impl UndoTree {
         self.nodes.len() == 1
     }
 
+    /// The edit group that leads to the current node from its parent —
+    /// `None` at the root.
+    #[must_use]
+    pub fn current_edits(&self) -> Option<&[Edit]> {
+        (!self.at_root()).then(|| self.nodes[self.current].edits.as_slice())
+    }
+
     /// How many futures redo could take from the current node.
     #[must_use]
     pub fn branches(&self) -> usize {

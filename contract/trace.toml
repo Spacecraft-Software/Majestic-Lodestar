@@ -47,4 +47,5 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
   "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",
 ]
 
+"MJ-STR-0005" = ["crates/majestic-core/tests/buffer.rs::unsaved_edits_are_recovered_on_the_next_open"]
 [attested]

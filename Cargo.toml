@@ -5,6 +5,7 @@
 resolver = "3"
 members = [
     "crates/datum",
+    "crates/majestic-core",
     "crates/seraph",
     "crates/stratum",
 ]
@@ -24,6 +25,7 @@ authors = ["Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>"]
 
 [workspace.dependencies]
 datum = { path = "crates/datum" }
+majestic-core = { path = "crates/majestic-core" }
 seraph = { path = "crates/seraph" }
 stratum = { path = "crates/stratum" }
 # BLAKE3 is the portfolio's content-address primitive: hashline tags,
