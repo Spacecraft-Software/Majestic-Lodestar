@@ -68,6 +68,19 @@ crlf() {
     return 0
 }
 
+# deny.toml excludes the test-only datum crate from the shipping graph;
+# that holds only while nothing reaches datum through a normal edge.
+# shellcheck disable=SC2329
+datum_dev_only() {
+    reverse=$(cargo tree --workspace --locked -e normal -i datum --prefix none 2>/dev/null | sort -u | grep -cv '^datum ')
+    if [ "$reverse" -ne 0 ]; then
+        echo "[ERROR] gate: a crate depends on datum through a normal edge" >&2
+        cargo tree --workspace --locked -e normal -i datum >&2
+        return 1
+    fi
+    return 0
+}
+
 # contract/ is a byte-identical copy of the specification's corpus.
 # shellcheck disable=SC2329
 corpus_fresh() {
@@ -94,6 +107,7 @@ else
     fi
     run reuse lint
     run crlf
+    run datum_dev_only
     run python3 tools/progress.py --check
     if [ -n "${MAJESTIC_SPEC:-}" ]; then
         run corpus_fresh
