@@ -44,4 +44,13 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
   "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",
 ]
 
+"MJ-CON-0022" = ["mj/tests/cli.rs::ai_agent_and_agent_switch_on_presence", "mj/tests/cli.rs::ci_counts_only_when_truthy"]
+"MJ-CON-0023" = ["mj/tests/cli.rs::ai_agent_and_agent_switch_on_presence"]
+"MJ-CON-0024" = ["mj/tests/cli.rs::ci_counts_only_when_truthy"]
+"MJ-CON-0025" = ["mj/tests/cli.rs::the_informational_tier_is_reported_and_switches_nothing"]
+"MJ-CON-0027" = ["mj/tests/cli.rs::explore_falls_back_to_json_under_an_agent"]
+"MJ-CON-0030" = ["mj/tests/cli.rs::help_and_version_carry_the_attribution"]
+"MJ-GER-0017" = ["mj/tests/cli.rs::the_three_version_surfaces_agree"]
+"MJ-GER-0019" = ["mj/tests/cli.rs::the_three_version_surfaces_agree", "mj/tests/cli.rs::the_identity_literals_live_only_in_ident"]
+
 [attested]
