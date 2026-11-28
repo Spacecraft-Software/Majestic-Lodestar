@@ -25,9 +25,9 @@ pub const CONCEPT: &str = "C1";
 pub const CODENAME: &str = "Lodestar";
 
 /// The highest milestone whose exit criteria have all been machine-verified
-/// (MJ-GER-0018). `none` until M0.0 *Datum* closes; it moves only in a
-/// milestone-close commit.
-pub const MILESTONE: &str = "none";
+/// (MJ-GER-0018). It moves only in a milestone-close commit; M0.0 closed
+/// 2026-11-28 (`docs/m0.0-exit.md`).
+pub const MILESTONE: &str = "M0.0";
 
 /// The Standard §15.2 maintainer line.
 pub const MAINTAINER: &str = "Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>";
