@@ -5,6 +5,7 @@
 resolver = "3"
 members = [
     "crates/datum",
+    "crates/seraph",
 ]
 
 [workspace.package]
@@ -22,6 +23,13 @@ authors = ["Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>"]
 
 [workspace.dependencies]
 datum = { path = "crates/datum" }
+seraph = { path = "crates/seraph" }
+# BLAKE3 is the portfolio's content-address primitive: hashline tags,
+# SnapshotId.content_hash, journal and audit digests (PRD #1 §5.2.5).
+blake3 = "1"
+# Timestamps: ISO 8601 UTC with the Z suffix everywhere (Standard §12.5,
+# §14). jiff is the Standard's preferred crate.
+jiff = "0.2"
 # Machine mode and the contract corpus: serde shapes, serde_json is the wire.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -70,6 +78,11 @@ semicolon_outside_block = "warn"
 unused_result_ok = "warn"
 # The workspace crates are unpublished; crates.io metadata lints do not apply.
 cargo_common_metadata = "allow"
+# Duplicate dependency versions are gated by cargo-deny (deny.toml), which
+# can exclude dev-dependencies; this lint cannot, and the test-only
+# jsonschema tree would otherwise fail every crate that tests against the
+# contract corpus.
+multiple_crate_versions = "allow"
 
 # Release profile (Standard §3.2.1). Applied: fat LTO, one codegen unit,
 # symbols stripped (the §7 binary-size budget). Not applied here:

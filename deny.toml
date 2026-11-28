@@ -5,6 +5,10 @@
 # sources, CI-blocking.
 [graph]
 all-features = true
+# The gate is about what ships. Dev-dependencies and the test-only datum
+# crate (with the jsonschema tree only it uses) are never linked into mj.
+exclude-dev = true
+exclude = ["datum"]
 
 [licenses]
 # GPL-3.0-or-later-compatible licenses only: a subset of the umbrella's
@@ -30,7 +34,9 @@ yanked = "deny"
 ignore = []
 
 [bans]
-multiple-versions = "warn"
+# Two versions of one crate in the shipping tree cost binary size against
+# the §7 budget; deny, and allow a duplicate only by name with a reason.
+multiple-versions = "deny"
 # Standard §12.5: never time 0.1.x. ADR-003: no tokio in the core.
 deny = [
   { name = "time", version = "<0.2" },

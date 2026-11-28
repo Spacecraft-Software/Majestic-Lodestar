@@ -34,13 +34,6 @@
 //! # Ok::<(), datum::DatumError>(())
 //! ```
 
-#![expect(
-    clippy::multiple_crate_versions,
-    reason = "jsonschema's own tree carries duplicate getrandom/r-efi/syn \
-              versions; datum is a test-only crate never linked into mj, \
-              whose tree the lint keeps gating"
-)]
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;

@@ -18,5 +18,10 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 
 [verified]
 "MJ-CON-0016" = ["crates/datum/tests/corpus.rs::every_schema_declares_a_stability_tier"]
+"MJ-SER-0012" = [
+  "crates/seraph/tests/decision_chain.rs::every_decision_emits_exactly_one_chained_record",
+  "crates/seraph/tests/decision_chain.rs::records_satisfy_the_frozen_schema",
+]
+"MJ-SER-0013" = ["crates/seraph/tests/decision_chain.rs::every_record_pins_its_policy_version"]
 
 [attested]
