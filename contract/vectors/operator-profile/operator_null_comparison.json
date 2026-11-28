@@ -1,0 +1,32 @@
+{
+  "name": "operator_null_comparison",
+  "description": "Comparison against null, named explicitly in ADR-032 clause 2 because it is a classic divergence: null == null holds, and comparing a non-null to null is false rather than an error.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "values"
+  ],
+  "source": "{a: (null == null), b: (1 == null), c: (null != 1)}",
+  "expected_parse": {
+    "canonical": "{a: (null == null), b: (1 == null), c: (null != 1)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": false
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

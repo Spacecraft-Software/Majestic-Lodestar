@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive.turn.v1.json",
+  "title": "beehive.turn.v1",
+  "description": "One per-turn trajectory record (Majestic-Contract-Schemas §5.14; PRD #1 §5.2.6, §9; S-BEE-1) — append-only, hash-linked per session via prev_digest; the third stream beside the diagnostic trace and the audit chain (Observability §7). Every tool call names its seraph.decision.v1 request_id: the trajectory links the audit chain and never substitutes for it. Payloads are CAS digests, never inline content. Stability: Stable — additive by minor version.",
+  "$comment": "session_id reuses the seraph.decision.v1 session_id by value (no $ref — it is an opaque string bind). Which optional fields a given kind populates is contract prose (PRD #1 §5.2.6/§9); the schema stays additive.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "turn", "prev_digest", "ts", "kind"],
+  "properties": {
+    "session_id": { "type": "string", "description": "The owning beehive.session.v1 id (≡ seraph.decision.v1 session_id)." },
+    "turn": { "type": "integer", "minimum": 0 },
+    "prev_digest": { "type": "string", "description": "BLAKE3 of the prior turn record — the per-session hash link (genesis turn carries the empty-chain sentinel)." },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "kind": { "type": "string", "enum": ["user", "assistant", "tool", "system", "compaction"] },
+    "context_manifest": {
+      "type": "array",
+      "description": "The exact, declared ledger entries assembled into the model window for this turn (provenance + taint mandatory).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "ref", "tokens", "taint"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["system", "memory", "skill", "snapshot", "turn", "tool_output", "summary"] },
+          "ref": { "type": "string", "description": "Ledger-entry reference (path, digest, or turn ref)." },
+          "tokens": { "type": "number", "description": "TokenCount weight." },
+          "taint": { "type": "boolean" }
+        }
+      }
+    },
+    "model_id": { "type": "string" },
+    "provider_id": { "type": "string" },
+    "seed": { "type": ["integer", "null"], "description": "Replay seed, when the provider path is seedable." },
+    "tool_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "args_digest", "decision_id", "status"],
+        "properties": {
+          "tool": { "type": "string" },
+          "args_digest": { "type": "string", "description": "BLAKE3 of the call args." },
+          "decision_id": { "type": "string", "description": "The seraph.decision.v1 request_id this call chained to — the audit link." },
+          "output_digest": { "type": "string", "description": "CAS digest of the tool output." },
+          "status": { "type": "string", "enum": ["ok", "denied", "error"] }
+        }
+      }
+    },
+    "input_digest": { "type": "string", "description": "CAS digest of the assembled request." },
+    "output_digest": { "type": "string", "description": "CAS digest of the model/tool response." },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "cache_read", "cache_write"],
+      "properties": {
+        "input": { "type": "integer", "minimum": 0 },
+        "output": { "type": "integer", "minimum": 0 },
+        "cache_read": { "type": "integer", "minimum": 0 },
+        "cache_write": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "cost": { "type": "number", "description": "Cost scalar (data_plane.v1)." },
+    "stop_reason": { "type": "string", "enum": ["end", "budget", "killswitch", "error"] }
+  }
+}

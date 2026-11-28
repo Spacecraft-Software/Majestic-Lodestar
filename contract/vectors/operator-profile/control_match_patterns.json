@@ -1,0 +1,20 @@
+{
+  "name": "control_match_patterns",
+  "description": "match with record destructuring, a variable binding, a guard, and the wildcard arm — four pattern-grammar features in one row, with arm order significant (the first matching arm wins, so the err arm must not fire).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "interpolation",
+    "operators"
+  ],
+  "source": "match {kind: \"ok\", n: 3} { {kind: \"err\"} => \"e\", {kind: \"ok\", n: $n} if $n > 2 => $\"big ($n)\", _ => \"other\" }",
+  "expected_parse": {
+    "canonical": "match {kind: \"ok\", n: 3} { {kind: \"err\"} => \"e\", {kind: \"ok\", n: $n} if ($n > 2) => $\"big ($n)\", _ => \"other\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "big 3"
+    }
+  }
+}

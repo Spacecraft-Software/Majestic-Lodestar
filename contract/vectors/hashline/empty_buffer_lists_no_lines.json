@@ -1,0 +1,16 @@
+{
+  "name": "empty_buffer_lists_no_lines",
+  "description": "Listing (v1.13.0): a zero-byte buffer lists zero lines. A listing-only vector: its edit set is empty, which applies as a no-op.",
+  "buffer": "",
+  "snapshot": {
+    "buffer_id": "empty_buffer_lists_no_lines",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [],
+  "edit_set": [],
+  "expect": {
+    "result": "applied",
+    "text": ""
+  }
+}

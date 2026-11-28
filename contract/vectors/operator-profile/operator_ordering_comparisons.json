@@ -1,0 +1,35 @@
+{
+  "name": "operator_ordering_comparisons",
+  "description": "The ordering comparisons `<`, `<=`, `>`, `>=` over numbers and strings (Q74). Strings order lexicographically.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{lt: (1 < 2), le: (2 <= 2), gt: (1 > 2), ge: (\"b\" >= \"a\")}",
+  "expected_parse": {
+    "canonical": "{lt: (1 < 2), le: (2 <= 2), gt: (1 > 2), ge: (\"b\" >= \"a\")}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "lt": {
+          "kind": "bool",
+          "value": true
+        },
+        "le": {
+          "kind": "bool",
+          "value": true
+        },
+        "gt": {
+          "kind": "bool",
+          "value": false
+        },
+        "ge": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

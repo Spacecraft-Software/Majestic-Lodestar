@@ -1,0 +1,18 @@
+{
+  "name": "values_int_digit_separator",
+  "description": "The `_` digit separator is an admitted int spelling (ruling Q21); the value is an int and the canonical form keeps the literal as spelled (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "1_000_000",
+  "expected_parse": {
+    "canonical": "1_000_000"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 1000000
+    }
+  }
+}

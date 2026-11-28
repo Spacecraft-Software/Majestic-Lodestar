@@ -1,0 +1,39 @@
+{
+  "name": "operator_arithmetic_family",
+  "description": "The arithmetic operators the starter set left unexercised (Q74: every tabled operator owes a vector). `-` is left-associative; `/` on two ints yields a float even when the division is exact; `//` is floored division and `mod` the floored remainder, so both round toward negative infinity on a negative operand rather than truncating toward zero.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{s: (10 - 3 - 2), d: (7 / 2), e: (6 / 2), q: (-7 // 2), m: (-7 mod 2)}",
+  "expected_parse": {
+    "canonical": "{s: ((10 - 3) - 2), d: (7 / 2), e: (6 / 2), q: (-7 // 2), m: (-7 mod 2)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "s": {
+          "kind": "int",
+          "value": 5
+        },
+        "d": {
+          "kind": "float",
+          "value": 3.5
+        },
+        "e": {
+          "kind": "float",
+          "value": 3.0
+        },
+        "q": {
+          "kind": "int",
+          "value": -4
+        },
+        "m": {
+          "kind": "int",
+          "value": 1
+        }
+      }
+    }
+  }
+}

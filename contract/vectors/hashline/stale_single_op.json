@@ -1,0 +1,15 @@
+{
+  "name": "stale_single_op",
+  "description": "A single op cites a stale tag (the line changed since the agent read it): the op is rejected, the buffer is unmutated, and the current LINE:TAG is returned so the agent can re-read.",
+  "buffer": "alpha\nbeta\ngamma",
+  "snapshot": { "buffer_id": "stale_single_op", "generation": 0, "ts": "2026-06-30T00:00:00Z" },
+  "listing": [
+    "1:644a9bc57c60  alpha",
+    "2:c607f0e66519  beta",
+    "3:039b3fa6c7a5  gamma"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "2:000000000000", "text": "BETA" }
+  ],
+  "expect": { "result": "stale", "stale_refs": ["2:c607f0e66519"] }
+}

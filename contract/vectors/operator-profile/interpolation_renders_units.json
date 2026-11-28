@@ -1,0 +1,19 @@
+{
+  "name": "interpolation_renders_units",
+  "description": "Filesize and duration insert their canonical NUON text -- the byte count with `b` and the nanosecond count with `ns` -- not the configuration-dependent display (`1.0 kB`) (ruling Q60).",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "values"
+  ],
+  "source": "$\"(1kb) (2kib) (1sec)\"",
+  "expected_parse": {
+    "canonical": "$\"(1kb) (2kib) (1sec)\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "1000b 2048b 1000000000ns"
+    }
+  }
+}

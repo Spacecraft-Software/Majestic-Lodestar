@@ -1,0 +1,17 @@
+{
+  "name": "excluded_overlay_use",
+  "description": "The same parse-time file read wearing the overlay spelling. Every spelling owes its own escape probe — an exclusion asserted for one keyword and not its siblings is an exclusion with a hole in it.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "overlay use /tmp/mod.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "overlay use resolves a module path at parse time",
+    "excluded_construct": "overlay use"
+  }
+}

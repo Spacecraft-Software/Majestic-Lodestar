@@ -1,0 +1,25 @@
+{
+  "name": "deletion_containing_anchor",
+  "description": "Deleting a range that contains anchors: positions strictly inside the removed range collapse to the deletion point regardless of bias; a position exactly at the removed end with after bias lands at the end of the (empty) replacement; positions past the range shift by the size delta (PRD #1 §5.12).",
+  "buffer": "alpha\nbeta\ngamma",
+  "anchors": [
+    { "id": "before-edit", "offset": 2, "bias": "before" },
+    { "id": "inside-before", "offset": 8, "bias": "before" },
+    { "id": "inside-after", "offset": 8, "bias": "after" },
+    { "id": "at-removed-end-after", "offset": 11, "bias": "after" },
+    { "id": "past-edit", "offset": 13, "bias": "after" }
+  ],
+  "edits": [
+    { "start": 6, "removed": "beta\n", "inserted": "" }
+  ],
+  "expect": {
+    "text": "alpha\ngamma",
+    "anchors": [
+      { "id": "before-edit", "offset": 2 },
+      { "id": "inside-before", "offset": 6 },
+      { "id": "inside-after", "offset": 6 },
+      { "id": "at-removed-end-after", "offset": 6 },
+      { "id": "past-edit", "offset": 8 }
+    ]
+  }
+}

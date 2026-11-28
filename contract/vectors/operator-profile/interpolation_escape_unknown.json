@@ -1,0 +1,16 @@
+{
+  "name": "interpolation_escape_unknown",
+  "description": "An unrecognised backslash escape in `$\"...\"` is refused at parse with its own code naming the escape (ruling Q59), not the generic parse error.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation"
+  ],
+  "source": "$\"a\\qb\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.interpolation.escape_unknown",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "unknown escape \\q"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "busy",
+  "description": "A request beyond max_inflight.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open",
+    "64 requests in flight"
+  ],
+  "frame": {
+    "id": 17,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-5",
+      "line": "ls",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.busy",
+      "closes": false,
+      "schema_invalid": false
+    },
+    "note": "The only recoverable proto.* error: retry after an in-flight request completes."
+  }
+}

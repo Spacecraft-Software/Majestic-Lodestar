@@ -1,0 +1,17 @@
+{
+  "name": "excluded_module_path",
+  "description": "module given a PATH loads an on-disk file as a module at parse time — the same module-loader read that excluded_use_module_path asserts, wearing the module spelling.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "module /tmp/mod.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "module <path> resolves a module file at parse time",
+    "excluded_construct": "module <path>"
+  }
+}

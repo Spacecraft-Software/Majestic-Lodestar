@@ -1,0 +1,37 @@
+{
+  "name": "grammar_statement_in_expression_is_null",
+  "description": "A statement in expression position is admitted and evaluates to null (ruling Q18): an assignment and a let inside parentheses, and a for loop as a binding's right-hand side. The assignment still takes effect — $m is 2 afterwards. The parenthesized statements keep one pair of parentheses (R3b).",
+  "profile_version": "v1",
+  "coverage": [
+    "grammar",
+    "bindings",
+    "control_flow"
+  ],
+  "source": "mut m = 0\nlet c = for n in [1] { $n }\n[($m = 2), (let x = 1), $c, $m]",
+  "expected_parse": {
+    "canonical": "mut m = 0\nlet c = for n in [1] { $n }\n[($m = 2), (let x = 1), $c, $m]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "null",
+          "value": null
+        },
+        {
+          "kind": "null",
+          "value": null
+        },
+        {
+          "kind": "null",
+          "value": null
+        },
+        {
+          "kind": "int",
+          "value": 2
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "custom_ors_is_content",
+  "description": "A non-newline ORS is content: the output is one unterminated line, \"a;b;\", which replaces both lines and takes the terminator of the span's last line. The output's missing final LF differs from the file's, so the preview notes it.",
+  "input": "a\nb\n",
+  "program": "{ print }",
+  "assigns": [
+    "ORS=;"
+  ],
+  "expect": {
+    "text": "a;b;\n",
+    "changed": true,
+    "endings_differ": true
+  }
+}

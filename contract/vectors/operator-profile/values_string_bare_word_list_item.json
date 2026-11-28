@@ -1,0 +1,28 @@
+{
+  "name": "values_string_bare_word_list_item",
+  "description": "A bare word in list-item position is a string (ruling Q23), rendered unquoted in the canonical form (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar"
+  ],
+  "source": "[a, b-c]",
+  "expected_parse": {
+    "canonical": "[a, b-c]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "string",
+          "value": "a"
+        },
+        {
+          "kind": "string",
+          "value": "b-c"
+        }
+      ]
+    }
+  }
+}

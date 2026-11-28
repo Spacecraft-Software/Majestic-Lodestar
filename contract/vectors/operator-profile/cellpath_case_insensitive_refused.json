@@ -1,0 +1,16 @@
+{
+  "name": "cellpath_case_insensitive_refused",
+  "description": "The `!` case-insensitive member modifier is not in operator.profile.v1 (ruling Q31). Accepting it would accept a program the profile refuses; the refusal is at parse, the modifier being a lexical form.",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path"
+  ],
+  "source": "let x = {a: 1}\n$x.A!",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.cell_path.case_insensitive_unadmitted",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the ! case-insensitive cell-path modifier is not in the profile"
+  }
+}

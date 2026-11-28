@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/capability_projection.v1.json",
+  "title": "capability_projection.v1",
+  "description": "The shape of the canonical cap:* → Action_Kind projection table (Majestic-Contract-Schemas §5.18; PRD #1 §9 TCB register, ADR-006; S-SER-10). The five Action_Kinds are the proven kernel's sink classes (Singularity/seraph-kernel.ads). Content authority: the §5.18 table and the golden data at vectors/capability_projection/projection.json — every concept's host-side projection layer must match them (Touchstone family A). Unknown or future capabilities are deny-by-construction. Stability: Stable — same tier as capability.v1; additive by minor version.",
+  "$comment": "Per ADR-006, seven capabilities have NO Action_Kind: their rows carry action_kind null and disposition host-cap-grain (default-deny enforced by the trusted host-side seraph crate at the cap: grain, no kernel consult at that grain). Ratified by the maintainer 2026-07-20 as the SETTLED v1 disposition — no kernel kind until ADR-006's capability-aware kernel moves the projection into the proof. The optional maintainer_confirm field is retained (historical) for any future re-opening and is absent from settled rows. This schema deliberately does not invent kinds for them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projection",
+    "unknown_capability"
+  ],
+  "properties": {
+    "projection": {
+      "type": "array",
+      "minItems": 14,
+      "maxItems": 14,
+      "items": {
+        "$ref": "#/$defs/row"
+      },
+      "description": "Exactly one row per registered capability (capability.v1's 14-member base set)."
+    },
+    "unknown_capability": {
+      "const": "deny",
+      "description": "The required disposition for any capability outside the registered set: deny-by-construction."
+    }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capability",
+        "action_kind",
+        "disposition"
+      ],
+      "properties": {
+        "capability": {
+          "$ref": "capability.v1.json"
+        },
+        "action_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "Buffer_Edit",
+            "File_Read",
+            "File_Write",
+            "Process_Spawn",
+            "Network_Egress",
+            null
+          ],
+          "description": "The kernel sink class, or null where ADR-006 records no Action_Kind."
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "kernel-precise",
+            "kernel-collapsed",
+            "host-cap-grain"
+          ],
+          "description": "kernel-precise = the kernel names this cap exactly; kernel-collapsed = an ADR-006 vs-pair collapsed onto one Action_Kind (the finer distinction enforced host-side); host-cap-grain = no kernel kind, decided entirely by the trusted host layer at the cap: grain."
+        },
+        "maintainer_confirm": {
+          "type": "boolean",
+          "description": "Historical/optional: carried true while the seven kind-less rows awaited ratification; ratified settled 2026-07-20 (host-cap-grain per ADR-006) — absent from settled rows, retained for future re-opening."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

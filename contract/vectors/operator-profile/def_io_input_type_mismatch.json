@@ -1,0 +1,17 @@
+{
+  "name": "def_io_input_type_mismatch",
+  "description": "A statically known pipeline input that no declared input type accepts is refused at parse with the def type-mismatch code, the reason naming the input side (rulings Q52, Q53).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "pipeline"
+  ],
+  "source": "def f []: [int -> int, string -> string] { $in }\ntrue | f",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "input: pipeline input is a bool; the signature declares int or string"
+  }
+}

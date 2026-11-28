@@ -1,0 +1,19 @@
+{
+  "name": "def_io_output_not_checked_at_call",
+  "description": "Declared input/output types are checked at parse only in v1 (ruling Q51). A body whose output is known only at run time is not re-checked at call, so a string flows out of a def that declares int and NO error is raised. The counterintuitive result is the point: an implementation that adds a call-time check fails this row.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "pipeline"
+  ],
+  "source": "def f []: any -> int { $in }\n\"x\" | f",
+  "expected_parse": {
+    "canonical": "def f []: any -> int { $in }\n\"x\" | f"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "x"
+    }
+  }
+}

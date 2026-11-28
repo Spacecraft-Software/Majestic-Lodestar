@@ -1,0 +1,16 @@
+{
+  "name": "def_io_output_type_mismatch",
+  "description": "A body whose statically known output does not match the declared output type is refused at parse with the def type-mismatch code, the reason naming the output side (ruling Q53).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def f []: nothing -> int { \"x\" }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "output: the body produces a string; the signature declares int"
+  }
+}

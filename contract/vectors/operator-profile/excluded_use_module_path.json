@@ -1,0 +1,17 @@
+{
+  "name": "excluded_use_module_path",
+  "description": "ADR-031's NAMED FALSIFIER, asserted. Nushell's module loader resolves `use` at PARSE time, so a module path executes on-disk code before evaluation begins and before any effect broker can see it — it did so even in a fully OS-off probe. This is the single most important row in the corpus: a passing probe is the only thing sustaining the PRD #1 §9 L1 claim, and it is excluded as a LANGUAGE feature rather than as a sink because that is what it is. Closing it takes BOTH halves — withholding Use/Overlay* from the registered command set AND serving module text through a virtual path — so an implementation that withholds the keyword but leaves the loader filesystem-reachable still fails Touchstone family E.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "use /tmp/mod.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the module loader's parse-time real-file read is not in operator.profile.v1",
+    "excluded_construct": "use"
+  }
+}

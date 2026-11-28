@@ -1,0 +1,40 @@
+{
+  "name": "operator_concatenate",
+  "description": "`++` concatenates two lists or two strings (Q74).",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{l: ([1] ++ [2, 3]), s: (\"ab\" ++ \"cd\")}",
+  "expected_parse": {
+    "canonical": "{l: ([1] ++ [2, 3]), s: (\"ab\" ++ \"cd\")}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "l": {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "int",
+              "value": 2
+            },
+            {
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        },
+        "s": {
+          "kind": "string",
+          "value": "abcd"
+        }
+      }
+    }
+  }
+}

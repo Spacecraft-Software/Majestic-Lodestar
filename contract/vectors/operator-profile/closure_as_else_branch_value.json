@@ -1,0 +1,23 @@
+{
+  "name": "closure_as_else_branch_value",
+  "description": "The else-branch of if takes a block or an expression; a `|…|` closure there is the branch's VALUE and is not run, so the program yields the closure, not 2. Ruling Q41 (1). Carried under the `custom` escape hatch (closure_parameter_binding).",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "control_flow",
+    "data_plane_boundary"
+  ],
+  "source": "if false { 1 } else {|| 2}",
+  "expected_parse": {
+    "canonical": "if false { 1 } else {|| 2 }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "custom",
+      "value": {
+        "custom_kind": "closure",
+        "params": []
+      }
+    }
+  }
+}

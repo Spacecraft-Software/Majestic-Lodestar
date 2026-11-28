@@ -1,0 +1,19 @@
+{
+  "name": "interpolation_is_evaluation_not_substitution",
+  "description": "The load-bearing interpolation rule, made adversarial on purpose: an interpolated value becomes a VALUE in the evaluated expression and is never spliced as text into a command line. The payload here would be a second command under substitution semantics; under the profile it is a run of ordinary characters inside one string. An implementation that re-parses the interpolated result fails this row, and it fails it with a security bug.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "bindings"
+  ],
+  "source": "let name = \"a b; rm -rf /\"\n$\"hello ($name)\"",
+  "expected_parse": {
+    "canonical": "let name = \"a b; rm -rf /\"\n$\"hello ($name)\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "hello a b; rm -rf /"
+    }
+  }
+}

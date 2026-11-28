@@ -1,0 +1,24 @@
+{
+  "name": "session_open_ok",
+  "description": "Open a session under a declared profile version.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "frame": {
+    "id": 2,
+    "command": "op.session.open",
+    "params": {
+      "profile_version": "v1",
+      "cwd": "/home/mj"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "response": {
+      "id": 2,
+      "data": {
+        "session_id": "s1"
+      }
+    }
+  }
+}

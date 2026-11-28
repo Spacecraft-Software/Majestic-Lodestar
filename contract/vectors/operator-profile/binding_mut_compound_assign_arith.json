@@ -1,0 +1,19 @@
+{
+  "name": "binding_mut_compound_assign_arith",
+  "description": "The compound assignments `+=`, `*=` and `-=` on a mut. The canonical form preserves each operator as written — never expanded to `$a = ($a + …)` — with the assignment unparenthesized and its right-hand side under rule 3, so `1 + 1` renders `(1 + 1)`. Ruling Q38 (canonical form, rule R3a).",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "operators"
+  ],
+  "source": "mut a = 10\n$a += 1 + 1\n$a *= 4\n$a -= 6\n$a",
+  "expected_parse": {
+    "canonical": "mut a = 10\n$a += (1 + 1)\n$a *= 4\n$a -= 6\n$a"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

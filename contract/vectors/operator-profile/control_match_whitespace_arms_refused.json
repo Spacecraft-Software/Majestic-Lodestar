@@ -1,0 +1,17 @@
+{
+  "name": "control_match_whitespace_arms_refused",
+  "description": "Match arms separated only by spaces are refused at parse; the pinned substrate accepts them (Rulings Q67).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "grammar"
+  ],
+  "source": "match 1 { 1 => \"a\" 2 => \"b\" }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.control_flow.arm_separator",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "match arms must be separated by a comma or a newline"
+  }
+}

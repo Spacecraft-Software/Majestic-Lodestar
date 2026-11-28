@@ -1,0 +1,20 @@
+{
+  "name": "interpolation_renders_table",
+  "description": "A list of records with the same columns in the same order inserts the canonical NUON column-header form (ruling Q60).",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "values",
+    "bindings"
+  ],
+  "source": "let t = [{a: 1, b: 2}, {a: 3, b: 4}]\n$\"($t)\"",
+  "expected_parse": {
+    "canonical": "let t = [{a: 1, b: 2}, {a: 3, b: 4}]\n$\"($t)\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "[[a, b]; [1, 2], [3, 4]]"
+    }
+  }
+}

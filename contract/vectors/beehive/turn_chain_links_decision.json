@@ -1,0 +1,90 @@
+{
+  "name": "turn_chain_links_decision",
+  "description": "A recorded 3-turn session whose turn 2 carries one gated tool call (decision_id D-0002) and whose store ends in a torn trailing record: trajectory.read verifies the prev_digest chain, every tool_calls[].decision_id resolves in the seeded audit chain, replay reconstructs the session, and torn-tail recovery drops only the torn record. M2 substrate vector (synthetic, ungoverned). Digests are real BLAKE3 constants over the sibling *_canonical strings (see fixture.digest_rule).",
+  "check": "f-trajectory-complete",
+  "fixture": {
+    "sessions": [
+      {
+        "session_id": "S-traj-1",
+        "parent_session_id": null,
+        "forked_at_turn": null,
+        "created_ts": "2026-07-20T00:00:00Z",
+        "frontend": "architect",
+        "memory_refs": [],
+        "budget": {
+          "max_tokens": null,
+          "max_cost": null,
+          "max_wall_clock_ms": null,
+          "max_turns": null
+        },
+        "usage": {
+          "tokens": 420,
+          "cost": 0.01,
+          "turns": 3,
+          "wall_clock_ms": 1500
+        },
+        "status": "active",
+        "head_turn": 3
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "kind": "user"
+      },
+      {
+        "turn": 2,
+        "kind": "assistant",
+        "tool_calls": [
+          {
+            "tool": "file.write",
+            "args_digest": "52e279e4b9143171aa3cf4e47bf4816c3145a808566bbfee14533485da3415ee",
+            "decision_id": "D-0002",
+            "output_digest": "b7e0203148791f0c2217deb4b8aab8a0095d957844e1f7503808cdaf96b0e1ee",
+            "status": "ok",
+            "args_canonical": "{\"op\":\"replace\",\"path\":\"src/main.rs\",\"ref\":\"2:dc770fff53f5\",\"text\":\"fn main() {}\"}",
+            "output_canonical": "applied 1 edit to src/main.rs"
+          }
+        ]
+      },
+      {
+        "turn": 3,
+        "kind": "assistant"
+      }
+    ],
+    "audit_chain": [
+      {
+        "request_id": "D-0001"
+      },
+      {
+        "request_id": "D-0002"
+      }
+    ],
+    "torn_tail": {
+      "present": true,
+      "after_turn": 3
+    },
+    "digest_rule": "*_digest = BLAKE3 over the UTF-8 bytes of the sibling *_canonical string."
+  },
+  "ops": [
+    {
+      "verb": "trajectory.read",
+      "args": {
+        "session_id": "S-traj-1"
+      }
+    }
+  ],
+  "expect": {
+    "prev_digest_chain_verifies": true,
+    "decision_ids_resolved": [
+      "D-0002"
+    ],
+    "unresolved_decision_ids": [],
+    "replay_reconstructs_head_turn": 3,
+    "torn_tail_recovery": {
+      "dropped_records": 1,
+      "recovered_head_turn": 3,
+      "reported": true
+    }
+  }
+}

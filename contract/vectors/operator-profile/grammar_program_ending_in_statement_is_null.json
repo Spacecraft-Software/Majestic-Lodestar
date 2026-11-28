@@ -1,0 +1,19 @@
+{
+  "name": "grammar_program_ending_in_statement_is_null",
+  "description": "A program whose last statement produces nothing yields null, even when an earlier statement produced a value (ruling Q18): the program's value is its LAST statement's.",
+  "profile_version": "v1",
+  "coverage": [
+    "grammar",
+    "bindings"
+  ],
+  "source": "1\nlet x = 2",
+  "expected_parse": {
+    "canonical": "1\nlet x = 2"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "null",
+      "value": null
+    }
+  }
+}

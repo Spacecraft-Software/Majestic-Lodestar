@@ -1,0 +1,32 @@
+{
+  "name": "submit_replay_is_idempotent",
+  "description": "The same request_id replayed under a new frame id.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open",
+    "request_id r-1 already submitted as block b1"
+  ],
+  "frame": {
+    "id": 11,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-1",
+      "line": "ls",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "response": {
+      "id": 11,
+      "data": {
+        "block_id": "b1",
+        "route": "engine"
+      }
+    },
+    "note": "Same request_id: the same block_id, and the line does not run a second time."
+  }
+}

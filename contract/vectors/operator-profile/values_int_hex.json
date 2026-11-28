@@ -1,0 +1,18 @@
+{
+  "name": "values_int_hex",
+  "description": "The hexadecimal integer prefix `0x` is an admitted int spelling (ruling Q21); the value is an int and the canonical form keeps the literal as spelled (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "0x10",
+  "expected_parse": {
+    "canonical": "0x10"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 16
+    }
+  }
+}

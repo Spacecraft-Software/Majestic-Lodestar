@@ -1,0 +1,36 @@
+{
+  "name": "operator_not_binds_comparison",
+  "description": "Unary `not` binds a whole comparison (ruling U2, upstream #19271): it takes everything up to the next `and`, `xor` or `or`, so `not 1 == 2` is `not (1 == 2)`, true, and `not true in [true, false]` is `not (true in [true, false])`, false. It still binds tighter than `and` and `or`: `not 1 < 2 and true` is `(not (1 < 2)) and true`. The values discriminate as well as the canonical strings: read with the old binding, `a` would be a type error and `b` true.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "grammar"
+  ],
+  "source": "{a: (not 1 == 2), b: (not true in [true, false]), c: (not 1 < 2 and true), d: (not 2 > 1 or true)}",
+  "expected_parse": {
+    "canonical": "{a: (not (1 == 2)), b: (not (true in [true, false])), c: ((not (1 < 2)) and true), d: ((not (2 > 1)) or true)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": false
+        },
+        "c": {
+          "kind": "bool",
+          "value": false
+        },
+        "d": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

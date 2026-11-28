@@ -1,0 +1,15 @@
+{
+  "name": "frame_invalid_utf8",
+  "description": "A line carrying a byte that is not UTF-8.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw_b64": "eyJpZCI6MSwiY29tbWFuZCI6Im9wLmNhbmNlbCIsInBhcmFtcyI6e319/wo=",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.encoding",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

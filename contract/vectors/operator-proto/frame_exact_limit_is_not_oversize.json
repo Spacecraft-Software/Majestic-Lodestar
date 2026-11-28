@@ -1,0 +1,20 @@
+{
+  "name": "frame_exact_limit_is_not_oversize",
+  "description": "A line of exactly max_frame_bytes.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "generated": {
+    "fill": "a",
+    "length": 1048575,
+    "terminated": true
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    },
+    "note": "Exactly 1 048 576 bytes including the LF is within the limit, so the decoder reaches the JSON check and refuses it as malformed — never oversize. Pins the inclusive-LF bound against an off-by-one."
+  }
+}

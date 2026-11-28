@@ -1,0 +1,19 @@
+{
+  "name": "interpolation_renders_null",
+  "description": "An interpolated null inserts `null`, not the empty string the pinned substrate's display yields (ruling Q60).",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "values"
+  ],
+  "source": "$\"[(null)]\"",
+  "expected_parse": {
+    "canonical": "$\"[(null)]\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "[null]"
+    }
+  }
+}

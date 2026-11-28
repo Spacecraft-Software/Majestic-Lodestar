@@ -1,0 +1,19 @@
+{
+  "name": "def_closure_annotation",
+  "description": "A `closure` parameter annotation is admitted (ruling Q50). A closure is not a data_plane.v1 kind -- the recorded gap -- so the vector passes a closure and returns a plain int rather than the closure itself.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "closures"
+  ],
+  "source": "def f [c: closure] { 1 }\nf {|x| $x }",
+  "expected_parse": {
+    "canonical": "def f [c: closure] { 1 }\nf {|x| $x }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 1
+    }
+  }
+}

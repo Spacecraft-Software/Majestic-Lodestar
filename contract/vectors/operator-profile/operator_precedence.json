@@ -1,0 +1,18 @@
+{
+  "name": "operator_precedence",
+  "description": "The precedence and associativity table, made a byte comparison by the canonical form's full parenthesization: ** binds tighter than *, which binds tighter than +. An implementation that parses this left-to-right produces a different canonical string AND a different value, so the row fails twice over.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "1 + 2 * 3 ** 2",
+  "expected_parse": {
+    "canonical": "(1 + (2 * (3 ** 2)))"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 19
+    }
+  }
+}

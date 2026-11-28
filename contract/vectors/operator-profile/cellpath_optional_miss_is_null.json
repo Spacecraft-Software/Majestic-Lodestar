@@ -1,0 +1,18 @@
+{
+  "name": "cellpath_optional_miss_is_null",
+  "description": "The optional form is the whole reason the required form raises: $x.missing? yields null. The pair of this vector and cellpath_miss_is_error is what makes the miss semantics decidable.",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path"
+  ],
+  "source": "let x = {a: 1}\n$x.missing?",
+  "expected_parse": {
+    "canonical": "let x = {a: 1}\n$x.missing?"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "null",
+      "value": null
+    }
+  }
+}

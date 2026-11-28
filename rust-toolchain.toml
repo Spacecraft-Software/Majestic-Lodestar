@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The pinned development toolchain (Standard §24: the toolchain is pinned
+# beside the lockfile). Stable only — PRD #1 §6.1 forbids nightly features.
+# The minimum supported version is `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

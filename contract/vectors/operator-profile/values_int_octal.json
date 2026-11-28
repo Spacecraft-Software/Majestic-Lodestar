@@ -1,0 +1,18 @@
+{
+  "name": "values_int_octal",
+  "description": "The octal integer prefix `0o` is an admitted int spelling (ruling Q21); the value is an int and the canonical form keeps the literal as spelled (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "0o17",
+  "expected_parse": {
+    "canonical": "0o17"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 15
+    }
+  }
+}

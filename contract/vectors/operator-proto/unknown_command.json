@@ -1,0 +1,19 @@
+{
+  "name": "unknown_command",
+  "description": "A verb outside the protocol.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "frame": {
+    "id": 13,
+    "command": "op.frobnicate",
+    "params": {}
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.command.unknown",
+      "closes": false,
+      "schema_invalid": true
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "cellpath_index_out_of_range",
+  "description": "An out-of-range integer step is a miss on the same terms as an absent member — it raises in the required form. Pinned separately because list indexing is where implementations most often diverge from record access.",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path"
+  ],
+  "source": "let xs = [1, 2]\n$xs.7",
+  "expected_parse": {
+    "canonical": "let xs = [1, 2]\n$xs.7"
+  },
+  "expected_error": {
+    "code": "operator.profile.cell_path.index_out_of_range",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "integer cell-path step beyond the end of the list"
+  }
+}

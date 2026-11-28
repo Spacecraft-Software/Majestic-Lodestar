@@ -1,0 +1,17 @@
+{
+  "name": "excluded_source_env",
+  "description": "source-env reads an on-disk file at parse time and evaluates it into the caller's environment — a parse-time file load, withheld with use/overlay use/source on identical grounds.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "source-env /tmp/env.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "source-env reads and evaluates an on-disk file at parse time",
+    "excluded_construct": "source-env"
+  }
+}

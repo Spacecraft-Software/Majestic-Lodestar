@@ -1,0 +1,19 @@
+{
+  "name": "control_match_const_paren",
+  "description": "A parenthesized constant expression is a pattern, const-evaluated at parse: (1 + 2) matches 3. The canonical form renders the pattern as written (R7b) (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "operators"
+  ],
+  "source": "match 3 { (1 + 2) => \"three\", _ => \"other\" }",
+  "expected_parse": {
+    "canonical": "match 3 { (1 + 2) => \"three\", _ => \"other\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "three"
+    }
+  }
+}

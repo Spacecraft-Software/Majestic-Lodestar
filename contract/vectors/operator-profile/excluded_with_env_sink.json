@@ -1,0 +1,17 @@
+{
+  "name": "excluded_with_env_sink",
+  "description": "The environment- and process-mutating commands are effect sinks, not language (ADR-032 clause 5). operator.profile.v1 gives them no brokered form; each member is refused at parse with its own negative vector.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "with-env {FOO: \"bar\"} { 1 }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "with-env runs a block under a changed environment; it is an effect sink with no brokered form in operator.profile.v1",
+    "excluded_construct": "with-env"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "closure_type_mismatch_at_evaluate",
+  "description": "A closure argument whose type the parameter's annotation does not admit is an EVALUATE-stage error carrying the def code: a closure's arguments are known only when it is invoked. Here the catch closure declares int and is invoked with the caught error record. The program parses, so expected_parse is its canonical form. Ruling Q43.",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "error_handling"
+  ],
+  "source": "try { error make {msg: \"boom\"} } catch {|e: int| $e }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\"} } catch {|e: int| $e }"
+  },
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "argument 1 is a record; the parameter declares int"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "values_range_descending",
+  "description": "A descending range is admitted, and its canonical text is as written: `3..1`, in the canonical form and as interpolated NUON text alike — no step is ever rendered in operator.profile.v1 (follow-up ruling F5), so the substrate's implied step of -1 never appears. The value projects as every range does: {start, end, inclusive}, with no step field.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "interpolation"
+  ],
+  "source": "{r: 3..1, s: $\"(3..1)\"}",
+  "expected_parse": {
+    "canonical": "{r: 3..1, s: $\"(3..1)\"}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "r": {
+          "kind": "range",
+          "value": {
+            "start": 3,
+            "end": 1,
+            "inclusive": true
+          }
+        },
+        "s": {
+          "kind": "string",
+          "value": "3..1"
+        }
+      }
+    }
+  }
+}

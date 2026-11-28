@@ -1,0 +1,26 @@
+{
+  "name": "closure_parameter_binding",
+  "description": "The {|x, y| …} closure form and its parameter list, asserted at the accept/reject boundary. A closure is not a data_plane.v1 kind — data_plane.v1 is Frozen and defines no closure — so the value is carried under the `custom` escape hatch and the gap is RECORDED, not silently papered over. The canonical form follows rule 7, one space inside the braces (corrected 2026-10-02; Operator finding 19).",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "data_plane_boundary"
+  ],
+  "mode": "parse-only",
+  "source": "{|x, y| $x + $y}",
+  "expected_parse": {
+    "canonical": "{|x, y| ($x + $y) }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "custom",
+      "value": {
+        "custom_kind": "closure",
+        "params": [
+          "x",
+          "y"
+        ]
+      }
+    }
+  }
+}

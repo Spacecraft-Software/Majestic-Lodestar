@@ -1,0 +1,15 @@
+{
+  "name": "crlf_vs_lf_lines",
+  "description": "Terminator-agnostic tagging: a CRLF line (line 1) and an LF line (line 2) with identical content carry the SAME tag (the terminator is excluded from line_bytes). Editing the LF last line leaves each other line's original terminator intact (line 1 keeps its CRLF).",
+  "buffer": "foo\r\nfoo\nbar",
+  "snapshot": { "buffer_id": "crlf_vs_lf_lines", "generation": 0, "ts": "2026-06-30T00:00:00Z" },
+  "listing": [
+    "1:04e0bb39f30b  foo",
+    "2:04e0bb39f30b  foo",
+    "3:f2e897eed7d2  bar"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "3:f2e897eed7d2", "text": "BAR" }
+  ],
+  "expect": { "result": "applied", "text": "foo\r\nfoo\nBAR" }
+}

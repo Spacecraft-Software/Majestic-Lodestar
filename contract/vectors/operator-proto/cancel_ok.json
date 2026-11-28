@@ -1,0 +1,27 @@
+{
+  "name": "cancel_ok",
+  "description": "Cancel a running block.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open",
+    "block b1 running"
+  ],
+  "frame": {
+    "id": 12,
+    "command": "op.cancel",
+    "params": {
+      "session_id": "s1",
+      "block_id": "b1"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "response": {
+      "id": 12,
+      "data": {}
+    },
+    "note": "The block then finishes with status cancelled."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "def_env_withheld",
+  "description": "`def --env` is withheld from operator.profile.v1 and refused at parse (ruling Q57): it lets a definition mutate the caller's environment, an effect the effect-sink exclusion keeps out of the language.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def --env f [] { 1 }\nf",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "def --env would let a definition mutate the caller's environment, an effect; it is withheld from operator.profile.v1",
+    "excluded_construct": "def --env"
+  }
+}

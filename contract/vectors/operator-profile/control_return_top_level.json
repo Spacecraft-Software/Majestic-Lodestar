@@ -1,0 +1,18 @@
+{
+  "name": "control_return_top_level",
+  "description": "A top-level return (outside any def) is admitted: it ends the program, which denotes its operand, and the statement after it is never evaluated (Rulings Q63).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "return 5; 6",
+  "expected_parse": {
+    "canonical": "return 5\n6"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 5
+    }
+  }
+}

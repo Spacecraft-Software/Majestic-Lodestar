@@ -1,0 +1,17 @@
+{
+  "name": "excluded_rm_sink",
+  "description": "The environment- and process-mutating commands are effect sinks, not language (ADR-032 clause 5). operator.profile.v1 gives them no brokered form; each member is refused at parse with its own negative vector.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "rm /tmp/out.txt",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "rm deletes filesystem entries; it is an effect sink with no brokered form in operator.profile.v1",
+    "excluded_construct": "rm"
+  }
+}

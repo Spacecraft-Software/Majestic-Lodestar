@@ -1,0 +1,41 @@
+{
+  "name": "values_table_column_header",
+  "description": "The column-header table literal `[[cols]; [row], ...]` is admitted (ruling Q30) and denotes the same table as the list-of-records spelling; its canonical form keeps the header spelling (R5).",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar",
+    "data_plane_boundary"
+  ],
+  "source": "[[a, b]; [1, 2], [3, 4]]",
+  "expected_parse": {
+    "canonical": "[[a, b]; [1, 2], [3, 4]]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "table",
+      "value": [
+        {
+          "a": {
+            "kind": "int",
+            "value": 1
+          },
+          "b": {
+            "kind": "int",
+            "value": 2
+          }
+        },
+        {
+          "a": {
+            "kind": "int",
+            "value": 3
+          },
+          "b": {
+            "kind": "int",
+            "value": 4
+          }
+        }
+      ]
+    }
+  }
+}

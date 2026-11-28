@@ -1,0 +1,17 @@
+{
+  "name": "def_wrapped_withheld",
+  "description": "`def --wrapped` is withheld from operator.profile.v1 and refused at parse (ruling Q56): it passes unknown flags through as positionals, the exact shortcut def_unknown_flag forbids.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def --wrapped f [...rest] { $rest }\nf --x",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "def --wrapped would pass unknown flags through as positionals; it is withheld from operator.profile.v1",
+    "excluded_construct": "def --wrapped"
+  }
+}

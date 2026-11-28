@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/hashline_vector.v1.json",
+  "title": "hashline_vector.v1",
+  "description": "The shape of a hashline golden vector (Majestic-Hashline-Spec §8). Each { input -> expected } vector under vectors/hashline/ is run identically through every concept's adapter (Touchstone family C); a concept passes hashline conformance iff it reproduces every vector exactly. Stability: Stable (validator for the frozen corpus).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "buffer", "snapshot", "listing", "edit_set", "expect"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "A short identifier for the vector (matches the file stem)."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the vector pins."
+    },
+    "buffer": {
+      "type": "string",
+      "description": "The exact initial buffer text (line terminators are significant — e.g. mixed CRLF/LF)."
+    },
+    "snapshot": {
+      "$ref": "snapshot_id.v1.json",
+      "description": "The SnapshotId the tagged listing is pinned to; staleness is measured against its generation."
+    },
+    "listing": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The expected tagged listing, one entry per line as Hashline §3 divides the buffer (a final terminator adds no empty line; a zero-byte buffer lists none), each \"LINE:TAG  content\" (two-space separator, §7)."
+    },
+    "edit_set": {
+      "type": "array",
+      "items": { "$ref": "hashline.v1.json#/$defs/op" },
+      "description": "The atomic edit set to apply (hashline.v1 ops, string ref/span form). Empty in a listing-only vector; an empty set applies as a no-op."
+    },
+    "expect": {
+      "description": "The expected outcome: the new buffer on a clean apply, the current stale refs on a stale rejection, or a structured error code on a non-stale rejection (e.g. hashline.col_range.invalid).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "text"],
+          "properties": {
+            "result": { "const": "applied" },
+            "text": { "type": "string", "description": "The exact buffer text after applying the set." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "stale_refs"],
+          "properties": {
+            "result": { "const": "stale" },
+            "stale_refs": {
+              "type": "array",
+              "items": { "$ref": "hashline.v1.json#/$defs/ref" },
+              "description": "The current LINE:TAG of each line whose cited tag was stale, so the agent can re-read and retry. The buffer is unmutated."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "code"],
+          "properties": {
+            "result": { "const": "error" },
+            "code": { "type": "string", "description": "The structured rejection code (namespaced, e.g. hashline.col_range.invalid, hashline.col_range.ambiguous). Distinct from a stale: the request itself is invalid. It is answered only for a set whose every tag is fresh; a stale set answers stale (Hashline Spec §4, order of checks, v1.12.0). The buffer is unmutated." }
+          }
+        }
+      ]
+    }
+  }
+}

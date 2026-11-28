@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# cargo-deny (PRD #1 §6.1; Standard §24): licenses, advisories, bans and
+# sources, CI-blocking.
+[graph]
+all-features = true
+
+[licenses]
+# GPL-3.0-or-later-compatible licenses only: a subset of the umbrella's
+# ALLOWED_LICENSES list. An allowance no crate uses today is not an error.
+unused-allowed-license = "allow"
+allow = [
+  "GPL-3.0-or-later",
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  "CC0-1.0",
+]
+confidence-threshold = 0.9
+
+[advisories]
+yanked = "deny"
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+# Standard §12.5: never time 0.1.x. ADR-003: no tokio in the core.
+deny = [
+  { name = "time", version = "<0.2" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

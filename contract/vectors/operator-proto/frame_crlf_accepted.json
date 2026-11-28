@@ -1,0 +1,12 @@
+{
+  "name": "frame_crlf_accepted",
+  "description": "A CRLF-terminated hello.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "pre-hello",
+  "raw": "{\"id\":1,\"command\":\"hello\",\"params\":{\"protocol\":{\"major\":1,\"minors\":[0]},\"client\":{\"name\":\"mj\",\"version\":\"0.1.0\"},\"relay\":false}}\r\n",
+  "expect": {
+    "accept": true,
+    "note": "LF terminates the frame; the CR before it is JSON whitespace."
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "identical_adjacent_lines_same_tag",
+  "description": "Two adjacent byte-identical lines share one 12-hex TAG (the tag is content-only); they are disambiguated by LINE. The op targets line 1 by LINE:TAG and only line 1 changes — its identical neighbour on line 2 is untouched.",
+  "buffer": "dup\ndup\nuniq",
+  "snapshot": { "buffer_id": "identical_adjacent_lines_same_tag", "generation": 0, "ts": "2026-06-30T00:00:00Z" },
+  "listing": [
+    "1:99b848908f58  dup",
+    "2:99b848908f58  dup",
+    "3:42f40a4f605c  uniq"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "1:99b848908f58", "text": "DUP" }
+  ],
+  "expect": { "result": "applied", "text": "DUP\ndup\nuniq" }
+}

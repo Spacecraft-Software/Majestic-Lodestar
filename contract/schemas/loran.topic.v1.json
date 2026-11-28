@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/loran.topic.v1.json",
+  "title": "loran.topic.v1",
+  "description": "One compiled Loran help topic/tag — the unit of the embedded manual (PRD #1 §5.2.7; Majestic-Loran-Spec §6–§7; Majestic-Contract-Schemas §4). Generated-reference topics carry a registry_ref provenance; hand-authored topics carry document/node provenance; anchors[] is the loran-check code↔doc drift gate. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "title",
+    "source",
+    "body_ref",
+    "content_digest",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The tag — the flat-namespace address (Loran Spec §6.1): a stable registry id, a mode-prefixed key form (i_/v_/c_), a :command, an 'option' (quotes included), a manual-node title, or a package-prefixed extension topic."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["node", "command", "option", "key", "concept"],
+      "description": "What the topic documents: a manual node, a registered command, an option/setting, a keybinding, or a hand-authored concept."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human title (the node title or the docstring's first line)."
+    },
+    "mode_prefix": {
+      "type": "string",
+      "enum": ["i_", "v_", "c_", ":", "'"],
+      "description": "Present when the tag is mode-disambiguated (Loran Spec §6.1)."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "generated"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The Texinfo source document (manual chapter or generated reference file)."
+        },
+        "node": {
+          "type": "string",
+          "description": "The @node this topic lives in, when node-scoped."
+        },
+        "generated": {
+          "type": "boolean",
+          "description": "true when the topic is emitted from the registry (the reference half); false for hand-authored prose."
+        },
+        "registry_ref": {
+          "type": "string",
+          "description": "The registry stable id this topic was generated from (required in practice when generated is true)."
+        }
+      },
+      "description": "Provenance: where the topic came from (Loran Spec §3–§4)."
+    },
+    "body_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference into the compiled bundle (offset/key) where the rendered body lives."
+    },
+    "content_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "BLAKE3 digest (lowercase hex) of the rendered body — citation freshness checks compare against this."
+    },
+    "xrefs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Tags this topic cross-references; every entry must resolve (the §9 link/tag validator)."
+    },
+    "index_terms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "term"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["cindex", "findex", "kindex", "vindex", "pindex"],
+            "description": "Which Texinfo index the term belongs to."
+          },
+          "term": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Index entries contributed by this topic (Info index search feeds on these)."
+    },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["symbol", "fingerprint"],
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The registry stable id of the code symbol this prose describes."
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "BLAKE3 digest (lowercase hex) of the symbol's registry export record (signature, default, mode context) at the time the prose was written."
+          }
+        }
+      },
+      "description": "The loran-check anchors (Loran Spec §9): when a symbol's export changes and its anchored prose does not, CI fails."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["stable", "draft", "deprecated"],
+      "description": "Lifecycle status; maps to the OKF status field (Loran Spec §10.1)."
+    },
+    "since_version": {
+      "type": "string",
+      "description": "Product version this topic's subject first appeared in."
+    }
+  }
+}

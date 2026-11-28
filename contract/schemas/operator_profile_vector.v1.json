@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator_profile_vector.v1.json",
+  "title": "operator_profile_vector.v1",
+  "description": "The shape of an Operator Language Profile golden vector (Majestic-Contract-Schemas §5.26; PRD #1 §5.2.8, ADR-032 clause 4). Each { source -> expected } vector under vectors/operator-profile/ is run identically through every concept's adapter; a concept passes profile conformance for a declared version iff it reproduces every vector for that version exactly. Stability: Stable (validator for the corpus). Corpus infrastructure per the hashline_vector.v1 / beehive_vector.v1 precedent — it takes no §4 registry row of its own.",
+  "$comment": "A vector is the five-field record PRD #1 §5.16 fixes: the PROFILE VERSION it belongs to; the SOURCE, the exact input bytes; the EXPECTED PARSE, the canonical normalized form; and then EXACTLY ONE of the EXPECTED VALUE (the data_plane.v1 value or the byte output, carrying its type) or the EXPECTED ERROR (the error class and the refusal reason, for the vectors whose point IS a refusal). A vector carrying both or neither is itself a failing fixture, so the corpus polices its own well-formedness — that is the oneOf below, and it is deliberate rather than incidental. expected_parse is null exactly when the source is refused at parse time, since a refused program has no parse.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "profile_version", "source", "expected_parse"],
+  "oneOf": [
+    {
+      "required": ["expected_value"],
+      "not": { "required": ["expected_error"] }
+    },
+    {
+      "required": ["expected_error"],
+      "not": { "required": ["expected_value"] }
+    }
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "A short identifier for the vector (matches the file stem)."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the vector pins — the behaviour that would otherwise drift."
+    },
+    "profile_version": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*$",
+      "description": "The operator.profile version this vector belongs to. A concept runs the vectors of every version it declares."
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "grammar",
+          "values",
+          "cell_path",
+          "pipeline",
+          "bindings",
+          "closures",
+          "definitions",
+          "interpolation",
+          "control_flow",
+          "error_handling",
+          "operators",
+          "data_plane_boundary",
+          "exclusions",
+          "self_identification"
+        ]
+      },
+      "minItems": 1,
+      "description": "The operator.profile.v1 coverage areas this vector exercises. The cut condition 'vector corpus complete' is checked against this field: every coverage area is covered, and every exclusion carries at least one negative vector."
+    },
+    "mode": {
+      "enum": ["evaluate", "parse-only"],
+      "default": "evaluate",
+      "description": "evaluate = the vector asserts the evaluation result. parse-only = the vector's point is the grammar's accept/reject boundary; the expected_parse is the assertion and the expected_value is incidental. Both modes still carry exactly one of expected_value / expected_error."
+    },
+    "source": {
+      "type": "string",
+      "description": "The exact input bytes. Line terminators and whitespace are significant — several vectors exist precisely to pin a whitespace-sensitive parse."
+    },
+    "expected_parse": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "The canonical normalized form of the parse (operator.profile.v1 grammar.canonical_form). null exactly when the vector expects a parse-time refusal — a refused program has no parse.",
+      "required": ["canonical"],
+      "properties": {
+        "canonical": {
+          "type": "string",
+          "description": "The program normalized under the profile's canonical-form rules, so 'the same parse' is a byte comparison rather than a reviewer's judgement."
+        },
+        "ast": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional structured node tree (the JSON projection of the parse). Advisory: the canonical text is the assertion."
+        }
+      }
+    },
+    "expected_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The result of evaluating the source: EITHER a data_plane.v1 typed value OR raw byte output, each carrying its type. Present iff expected_error is absent.",
+      "oneOf": [
+        {
+          "required": ["data_plane"],
+          "not": { "required": ["bytes"] }
+        },
+        {
+          "required": ["bytes"],
+          "not": { "required": ["data_plane"] }
+        }
+      ],
+      "properties": {
+        "data_plane": {
+          "$ref": "data_plane.v1.json",
+          "description": "The typed value (§5.12). Every value of a data_plane.v1 kind that a profile-conformant program can construct round-trips through NUON losslessly, which is what makes this expressible as data; a closure (no data_plane.v1 kind, carried under the custom escape hatch) is exempt while its gap is open."
+        },
+        "bytes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["encoding", "data"],
+          "properties": {
+            "encoding": { "enum": ["utf-8", "base64"] },
+            "data": { "type": "string" }
+          },
+          "description": "Raw byte output, for the vectors whose result is a byte stream rather than a typed value."
+        },
+        "nuon": {
+          "type": "string",
+          "description": "Optional NUON rendering of the same value — the at-rest encoding data_plane.v1 declares authoritative. Advisory; data_plane above is the assertion."
+        }
+      }
+    },
+    "expected_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The refusal this vector exists to pin. Present iff expected_value is absent. A negative vector for an exclusion MUST carry stage 'parse': the point of excluding the module loader as a LANGUAGE feature rather than as a sink is that the refusal happens before evaluation begins.",
+      "required": ["code", "stage", "reason"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The namespaced error_envelope.v1 code, e.g. operator.profile.excluded_construct. This — not a free-text message — is what a concept is held to."
+        },
+        "class": {
+          "$ref": "failure_class.v1.json",
+          "description": "Optional in the schema (the hashline_vector.v1 precedent). The failure_class.v1 class (§5.5) of the refusal: a profile refusal of user input is class F0 (maintainer ruling Q32, 2026-10-03), and every operator-profile vector that expects a refusal states it (the corpus-wide sweep is done)."
+        },
+        "stage": {
+          "enum": ["parse", "evaluate"],
+          "description": "WHEN the refusal happens. Pinning the stage matters: a parse-stage refusal is observable without running the program, and every exclusion in operator.profile.v1 is a parse-stage refusal."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The refusal reason in the implementation-independent terms the profile fixes — the named construct, not one implementation's message text."
+        },
+        "excluded_construct": {
+          "type": "string",
+          "description": "For a negative vector: the excluded construct named, so the corpus's exclusion coverage is checkable by grep rather than by reading."
+        }
+      }
+    }
+  }
+}

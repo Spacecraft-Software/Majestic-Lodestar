@@ -1,0 +1,16 @@
+{
+  "name": "error_make_no_argument_refused",
+  "description": "error make with neither a record argument nor an upstream pipeline stage is refused at parse (Rulings Q69).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling"
+  ],
+  "source": "error make",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.error_handling.error_make_form",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "error make has neither a record argument nor pipeline input"
+  }
+}

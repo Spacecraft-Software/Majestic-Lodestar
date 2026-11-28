@@ -1,0 +1,21 @@
+{
+  "name": "event_gap",
+  "description": "Output beyond the spool cap.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "frame": {
+    "event": "op.gap",
+    "session_id": "s1",
+    "seq": 40,
+    "data": {
+      "from_seq": 12,
+      "to_seq": 39,
+      "reason": "spooled"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "A hole in seq is always announced, never silent."
+  }
+}

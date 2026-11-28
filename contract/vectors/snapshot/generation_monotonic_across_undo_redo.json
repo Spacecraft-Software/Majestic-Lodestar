@@ -1,0 +1,18 @@
+{
+  "name": "generation_monotonic_across_undo_redo",
+  "description": "Undo and redo are generation-bumping applied edits, not time travel: the generation keeps increasing even as the content returns to an earlier state, so a snapshot taken before an undo can never collide with one taken after it (snapshot_id.v1; PRD #1 §5.12).",
+  "buffer": "draft",
+  "initial": { "buffer_id": "generation_monotonic_across_undo_redo", "generation": 0, "ts": "2026-07-11T00:00:00Z" },
+  "events": [
+    { "op": "edit", "start": 5, "removed": "", "inserted": " one" },
+    { "op": "edit", "start": 9, "removed": "", "inserted": " two" },
+    { "op": "undo" },
+    { "op": "undo" },
+    { "op": "redo" },
+    { "op": "edit", "start": 9, "removed": "", "inserted": " three" }
+  ],
+  "expect": {
+    "generations": [1, 2, 3, 4, 5, 6],
+    "text": "draft one three"
+  }
+}

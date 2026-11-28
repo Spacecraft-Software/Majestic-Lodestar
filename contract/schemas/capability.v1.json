@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/capability.v1.json",
+  "title": "capability.v1",
+  "description": "The cap:*-prefixed capability vocabulary (Majestic-Contract-Schemas §5.4; lockstep with PRD #1 §9 'Capability model' [INVARIANT] and ADR-006). The 14-member base set referenced by seraph.decision.v1.capability and error_envelope.v1.capability. Stability: Stable — the set is extensible by minor version (additive); consumers $ref this file rather than inlining the enum.",
+  "$comment": "A capability MAY carry optional scope params not modeled here at v1: path globs (file.* caps), host allowlists (network.* caps), and a confinement 'profile' (e.g. cap:process.spawn{profile: \"confinement-checker\"} — a no-network ephemeral-worktree sandbox with CPU/memory rlimits the Murmuration Verifier declares). The scope-params object form is deferred; v1 is the bare capability identifier. Host-side, the 14 caps project onto the 5 SPARK kernel Action_Kinds (ADR-006) — a trusted, non-schema layer.",
+  "type": "string",
+  "enum": [
+    "cap:buffer.edit.propose",
+    "cap:file.read",
+    "cap:file.write.in-session",
+    "cap:file.write.outside-session",
+    "cap:file.delete",
+    "cap:process.spawn",
+    "cap:network.http",
+    "cap:network.listen",
+    "cap:env.read",
+    "cap:clipboard.read",
+    "cap:clipboard.write",
+    "cap:extension.eval",
+    "cap:agent.invoke",
+    "cap:config.write"
+  ]
+}

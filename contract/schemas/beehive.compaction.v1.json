@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive.compaction.v1.json",
+  "title": "beehive.compaction.v1",
+  "description": "The recorded context-compaction event (Majestic-Contract-Schemas §5.15; PRD #1 §5.2.6; S-BEE-1). Compaction is a ledger operation, never destruction: the pinned floor is never evicted, the summarized span stays CAS-recoverable, a summary of tainted content is itself tainted, and silent truncation is a conformance failure (Touchstone family F). Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "at_turn", "ts", "trigger", "tokens_before", "tokens_after", "preserved", "taint"],
+  "properties": {
+    "session_id": { "type": "string" },
+    "at_turn": { "type": "integer", "minimum": 0, "description": "The turn at which the compaction event was recorded." },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "trigger": {
+      "type": "string",
+      "enum": ["auto-window", "manual", "targeted", "budget", "offline-truncate"],
+      "description": "offline-truncate = the --offline no-summarizer degradation: an explicit, recorded pin-and-truncate — never silence."
+    },
+    "tokens_before": { "type": "number", "minimum": 0, "description": "TokenCount before." },
+    "tokens_after": { "type": "number", "minimum": 0, "description": "TokenCount after (must sit below the configured window)." },
+    "preserved": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The pinned ledger refs (system, memory files, task anchors, hook-pinned entries) — never evicted."
+    },
+    "summarized": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from_turn", "to_turn"],
+      "properties": {
+        "from_turn": { "type": "integer", "minimum": 0 },
+        "to_turn": { "type": "integer", "minimum": 0 }
+      },
+      "description": "Optional. The turn span replaced by the summary; its full text remains recoverable from the local CAS."
+    },
+    "summary_digest": { "type": ["string", "null"], "description": "CAS digest of the summary; null for offline pin-and-truncate." },
+    "model_id": { "type": ["string", "null"], "description": "The summarizer model when a (gated) model call was spent; null otherwise." },
+    "taint": { "type": "boolean", "description": "True iff any summarized entry was tainted — taint propagates to the summary." }
+  }
+}

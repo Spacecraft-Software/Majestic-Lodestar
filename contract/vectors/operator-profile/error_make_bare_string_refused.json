@@ -1,0 +1,16 @@
+{
+  "name": "error_make_bare_string_refused",
+  "description": "The bare-string form of error make is not in v1: the argument must be a record (Rulings Q69).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling"
+  ],
+  "source": "error make \"boom\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.error_handling.error_make_form",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "error make takes a record, not a string"
+  }
+}

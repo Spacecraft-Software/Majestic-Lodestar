@@ -1,0 +1,20 @@
+{
+  "name": "error_try_catch_make",
+  "description": "try/catch with error make, and the shape of the structured error a catch binds. The caught value's fields are the profile's, projected onto error_envelope.v1 rather than onto a second diagnostics shape.",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "closures",
+    "cell_path"
+  ],
+  "source": "try { error make {msg: \"boom\"} } catch {|e| $e.msg }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\"} } catch {|e| $e.msg }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "boom"
+    }
+  }
+}

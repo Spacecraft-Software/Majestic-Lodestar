@@ -1,0 +1,16 @@
+{
+  "name": "control_match_list_rest_nonfinal_refused",
+  "description": "A list rest that is not the last element is a parse error. The pinned substrate silently drops the elements after the rest (parsing [..$r, $a] as [..$r]); an implementation that does so accepts MORE than the profile and fails the row (Rulings Q66).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match [1, 2] { [..$r, $a] => $a }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.control_flow.pattern_refused",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "a list rest must be the last element of a list pattern"
+  }
+}

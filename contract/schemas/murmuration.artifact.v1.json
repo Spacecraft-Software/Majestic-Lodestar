@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/murmuration.artifact.v1.json",
+  "title": "murmuration.artifact.v1",
+  "description": "The orchestrator verifiable artifact (Murmuration Ext PRD §5.2; PRD #1 ADR-012). Content is referenced by digest into the §6.4 local CAS — no raw content duplicated, nothing leaves the box (PFA); decision_ids link the seraph.decision.v1 records the artifact's effects chained to. screenshot is Nova-only; document (v1.9.0, additive) is the authoring-pipeline deliverable class (Ext PRD §4.12) — returned, never persisted by the authoring role. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "artifact_id",
+    "kind",
+    "produced_ts",
+    "content_digest",
+    "media_type",
+    "decision_ids"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "artifact_id": {
+      "type": "string",
+      "description": "BLAKE3 of the stored blob (content-addressed)."
+    },
+    "step_id": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The producing node, if any."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "plan",
+        "diff",
+        "check-output",
+        "transcript",
+        "audit",
+        "screenshot",
+        "document"
+      ]
+    },
+    "produced_ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp (trailing Z; Standard §14)."
+    },
+    "content_digest": {
+      "type": "string",
+      "description": "BLAKE3 of the blob in the run's local CAS (§6.4)."
+    },
+    "media_type": {
+      "type": "string",
+      "description": "e.g. text/markdown, text/x-diff, image/png."
+    },
+    "verified": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by",
+        "verdict",
+        "ts"
+      ],
+      "properties": {
+        "by": {
+          "type": "string",
+          "enum": [
+            "user",
+            "verifier"
+          ]
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "accept",
+            "reject"
+          ]
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+          "description": "ISO 8601 UTC timestamp (trailing Z; Standard §14)."
+        }
+      }
+    },
+    "decision_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

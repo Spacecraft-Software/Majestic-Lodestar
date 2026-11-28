@@ -1,0 +1,17 @@
+{
+  "name": "binding_mut_divide_assign_int_refused",
+  "description": "Compound assignment is type-checked at parse against the binding's type (Q76): `/` on two ints yields a float, which an int binding cannot hold, so `$i /= 2` on an int mut is refused before evaluation begins.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "operators"
+  ],
+  "source": "mut i = 4\n$i /= 2",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.binding.type_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "`/=` on an int binding: int / int is a float, which the int binding cannot hold"
+  }
+}

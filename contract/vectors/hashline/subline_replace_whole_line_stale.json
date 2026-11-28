@@ -1,0 +1,14 @@
+{
+  "name": "subline_replace_whole_line_stale",
+  "description": "col_range narrows the WRITE, never the CHECK: the line drifted outside the cited byte range (a '!' was appended after the agent read it), yet the whole-line tag verification rejects the op as stale and returns the current LINE:TAG. Two agents cannot blindly cross-edit one line.",
+  "buffer": "alpha beta gamma!\ndelta",
+  "snapshot": { "buffer_id": "subline_replace_whole_line_stale", "generation": 1, "ts": "2026-08-17T00:00:00Z" },
+  "listing": [
+    "1:e5d1dd33d484  alpha beta gamma!",
+    "2:b8cb547adb4b  delta"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "1:7eca4437c9fc", "text": "BETA", "col_range": [6, 10] }
+  ],
+  "expect": { "result": "stale", "stale_refs": ["1:e5d1dd33d484"] }
+}

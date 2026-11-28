@@ -1,0 +1,31 @@
+{
+  "name": "elevated_line_refused",
+  "description": "A `# ` line submitted over the seam.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open"
+  ],
+  "frame": {
+    "id": 18,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-6",
+      "line": "# nixos-rebuild switch",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "response": {
+      "id": 18,
+      "data": {
+        "block_id": "b2",
+        "route": "elevated"
+      }
+    },
+    "note": "Acknowledged, then op.block.finished with status refused: an elevated-register line does not run over the seam at M1 (open clarification)."
+  }
+}

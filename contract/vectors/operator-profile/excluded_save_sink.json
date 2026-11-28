@@ -1,0 +1,17 @@
+{
+  "name": "excluded_save_sink",
+  "description": "save is a filesystem write sink. Pinned separately from open because a partial exclusion is a hole; operator.profile.v1 gives it no brokered form, and its in-session / outside-session capability mapping is settled by the version that admits sinks.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "\"x\" | save /tmp/out.txt",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "save is an effect sink with no brokered form in operator.profile.v1",
+    "excluded_construct": "save"
+  }
+}

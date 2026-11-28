@@ -1,0 +1,31 @@
+{
+  "name": "operator_membership_uses_equality",
+  "description": "Membership uses `==` (Q79): `1 in [1.0]` is true even though both operand kinds are known at parse, because the static check must not refuse what evaluation accepts. C1 suppresses the substrate's parse-time refusal of an int against a list<float> and of a float against a list<int> (the shipped shell refuses `1 in [1.0]` at parse today).",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: (1 in [1.0]), b: (1.0 not-in [1]), c: ([1.0] has 1)}",
+  "expected_parse": {
+    "canonical": "{a: (1 in [1.0]), b: (1.0 not-in [1]), c: ([1.0] has 1)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": false
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

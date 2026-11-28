@@ -1,0 +1,18 @@
+{
+  "name": "control_match_record_shorthand",
+  "description": "The record-pattern shorthand {$k} is {k: $k}: it requires key k and binds its value; other keys are permitted (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match {k: 7, j: 1} { {$k} => $k }",
+  "expected_parse": {
+    "canonical": "match {k: 7, j: 1} { {$k} => $k }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 7
+    }
+  }
+}

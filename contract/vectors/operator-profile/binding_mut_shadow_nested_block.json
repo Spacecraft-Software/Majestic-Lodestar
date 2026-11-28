@@ -1,0 +1,19 @@
+{
+  "name": "binding_mut_shadow_nested_block",
+  "description": "A `mut x` inside a nested block shadows the outer mut only within that block: the assignment in the block reaches the inner binding, which ends with the block, so the outer x is unchanged. An implementation that resolves the block's `$x = 20` to the outer mut yields 20 and fails the row. Ruling Q39.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "control_flow"
+  ],
+  "source": "mut x = 1\nif true { mut x = 10; $x = 20 }\n$x",
+  "expected_parse": {
+    "canonical": "mut x = 1\nif true { mut x = 10\n$x = 20 }\n$x"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 1
+    }
+  }
+}

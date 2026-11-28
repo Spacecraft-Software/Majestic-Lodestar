@@ -1,0 +1,31 @@
+{
+  "name": "values_float_exponent",
+  "description": "Exponent spellings with `e` and `E` are admitted float literals (ruling Q22); each denotes a float, and the canonical form keeps the literal as spelled (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "{a: 1e3, b: 1.5e2, c: 2.5E1}",
+  "expected_parse": {
+    "canonical": "{a: 1e3, b: 1.5e2, c: 2.5E1}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "float",
+          "value": 1000.0
+        },
+        "b": {
+          "kind": "float",
+          "value": 150.0
+        },
+        "c": {
+          "kind": "float",
+          "value": 25.0
+        }
+      }
+    }
+  }
+}

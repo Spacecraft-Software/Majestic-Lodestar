@@ -1,0 +1,27 @@
+{
+  "name": "def_optional_absent_is_null",
+  "description": "`name?: T` is the optional parameter kind without a default: absent, the parameter is null; supplied, the argument (ruling Q45).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def f [b?: int] { $b }\n[(f), (f 3)]",
+  "expected_parse": {
+    "canonical": "def f [b?: int] { $b }\n[(f), (f 3)]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "null",
+          "value": null
+        },
+        {
+          "kind": "int",
+          "value": 3
+        }
+      ]
+    }
+  }
+}

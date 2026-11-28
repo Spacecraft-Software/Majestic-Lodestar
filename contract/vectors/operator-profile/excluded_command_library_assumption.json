@@ -1,0 +1,17 @@
+{
+  "name": "excluded_command_library_assumption",
+  "description": "The profile is the LANGUAGE, not the built-in command set: a Smart Script's portability claim is scoped to the profile, so a program that leans on an unnamed built-in is not portable by construction. This row records that boundary as a fixture rather than as prose — and the named portable core-command annex is RECORDED AS OWED before M4 grades a non-C1 Smart Script, not asserted now.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "[3, 1, 2] | sort",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.command_library_not_in_profile",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "sort is a command-library member, not a profile construct; command availability is each concept's own matter",
+    "excluded_construct": "command library"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "name": "def_annotation_constraint_spellings",
+  "description": "The constraint annotation spellings any, number, oneof<...>, list<T>, record<...> and table<...> are admitted; they constrain data_plane.v1 kinds and mint no value type, so every bound value is still a data_plane.v1 value of its own kind (ruling Q49).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "data_plane_boundary"
+  ],
+  "source": "def f [x: any, n: number, u: oneof<int, string>, l: list<int>, r: record<a: int>, t: table<a: int>] { [$x, $n, $u, $l, $r, $t] }\nf null 1.5 \"s\" [1, 2] {a: 1} [{a: 1}]",
+  "expected_parse": {
+    "canonical": "def f [x: any, n: number, u: oneof<int, string>, l: list<int>, r: record<a: int>, t: table<a: int>] { [$x, $n, $u, $l, $r, $t] }\nf null 1.5 \"s\" [1, 2] {a: 1} [{a: 1}]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "null",
+          "value": null
+        },
+        {
+          "kind": "float",
+          "value": 1.5
+        },
+        {
+          "kind": "string",
+          "value": "s"
+        },
+        {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "int",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "kind": "record",
+          "value": {
+            "a": {
+              "kind": "int",
+              "value": 1
+            }
+          }
+        },
+        {
+          "kind": "table",
+          "value": [
+            {
+              "a": {
+                "kind": "int",
+                "value": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

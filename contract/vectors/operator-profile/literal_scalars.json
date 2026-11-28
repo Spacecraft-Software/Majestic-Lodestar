@@ -1,0 +1,41 @@
+{
+  "name": "literal_scalars",
+  "description": "The plain scalar literal forms — int, float, string, bool, null — each denoting its data_plane.v1 kind. Pins that a bare integer is an int and not a string, which is the first thing a hand-written parser gets wrong.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar"
+  ],
+  "source": "{i: 42, f: 1.5, s: \"ok\", b: true, n: null}",
+  "expected_parse": {
+    "canonical": "{i: 42, f: 1.5, s: \"ok\", b: true, n: null}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "i": {
+          "kind": "int",
+          "value": 42
+        },
+        "f": {
+          "kind": "float",
+          "value": 1.5
+        },
+        "s": {
+          "kind": "string",
+          "value": "ok"
+        },
+        "b": {
+          "kind": "bool",
+          "value": true
+        },
+        "n": {
+          "kind": "null",
+          "value": null
+        }
+      }
+    },
+    "nuon": "{i: 42, f: 1.5, s: \"ok\", b: true, n: null}"
+  }
+}

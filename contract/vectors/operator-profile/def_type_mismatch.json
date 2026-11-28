@@ -1,0 +1,17 @@
+{
+  "name": "def_type_mismatch",
+  "description": "The type half of the def error contract, also at parse time.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "error_handling"
+  ],
+  "source": "def add [a: int, b: int] { $a + $b }\nadd 1 \"two\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "argument 2 is a string; the signature declares int"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "excluded_export_use",
+  "description": "export use resolves and loads a module path at parse time, exactly as use does; an exclusion asserted for use and not its export spelling is an exclusion with a hole in it.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "export use /tmp/mod.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "export use resolves a module path at parse time",
+    "excluded_construct": "export use"
+  }
+}

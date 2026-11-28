@@ -1,0 +1,17 @@
+{
+  "name": "def_annotation_unadmitted_binary",
+  "description": "An annotation naming a type the pinned substrate defines but operator.profile.v1 does not admit is refused at parse with one code naming the type (ruling Q48). `binary` is the sharpest case: data_plane.v1 defines no binary kind, so a binary-typed parameter would admit a value the profile cannot construct.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "data_plane_boundary"
+  ],
+  "source": "def f [x: binary] { $x }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_unadmitted",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "annotation type binary is not admitted in operator.profile.v1"
+  }
+}

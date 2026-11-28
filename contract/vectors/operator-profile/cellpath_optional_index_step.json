@@ -1,0 +1,18 @@
+{
+  "name": "cellpath_optional_index_step",
+  "description": "The optional form covers an integer step too (ruling Q31): an out-of-range `$xs.7?` yields null where the required `$xs.7` raises (cellpath_index_out_of_range).",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path"
+  ],
+  "source": "let xs = [1, 2]\n$xs.7?",
+  "expected_parse": {
+    "canonical": "let xs = [1, 2]\n$xs.7?"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "null",
+      "value": null
+    }
+  }
+}

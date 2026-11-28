@@ -1,0 +1,16 @@
+{
+  "name": "def_unknown_flag",
+  "description": "An unrecognised flag is refused rather than passed through as a positional or silently ignored. Pinned because pass-through is a plausible implementation shortcut that quietly widens the accepted language.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def greet [name: string] { $name }\ngreet \"mj\" --shout",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.unknown_flag",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "flag --shout is not in the signature"
+  }
+}

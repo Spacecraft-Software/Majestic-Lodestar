@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/loran.help.v1.json",
+  "title": "loran.help.v1",
+  "description": "The Loran help query/answer envelope — mj help --json, the help.lookup/help.search/help.describe verbs (Majestic-Headless-Surface §4), and the AI help-answer contract (PRD #1 §5.2.7; Majestic-Loran-Spec §10; Murmuration Ext PRD §4.11). The citation-mandatory rule is structural: an answer requires citations (minItems 1) and abstained=false, or abstained=true and no answer — a cite-less answer cannot validate. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["query", "results", "abstained", "meta"],
+  "$defs": {
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "doc", "digest"],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Loran tag cited (Loran Spec §6.1) — must resolve in the bundle."
+        },
+        "doc": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source document the tag resolves into."
+        },
+        "node": {
+          "type": "string",
+          "description": "The @node within the document, when node-scoped."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The cited topic's content_digest (loran.topic.v1) — freshness evidence; a stale or unresolvable citation is refused."
+        }
+      },
+      "description": "A resolvable citation into the compiled Loran bundle."
+    }
+  },
+  "properties": {
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "subject"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["lookup", "search", "describe"],
+          "description": "lookup = best-match tag resolution (Loran Spec §6.2); search = helpgrep full-text; describe = registry export lookup for a command/option/key."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The tag, pattern, or name being asked about."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["i_", "v_", "c_", ":", "'"],
+          "description": "Optional mode-prefix disambiguation for lookup."
+        },
+        "max_results": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Cap on returned results (search/lookup candidate lists)."
+        }
+      },
+      "description": "What was asked."
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["topic_id", "title", "excerpt", "citations"],
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The resolved topic's tag (loran.topic.v1 id)."
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "excerpt": {
+            "type": "string",
+            "description": "Rendered content or a search excerpt."
+          },
+          "citations": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/citation" },
+            "description": "Where the content comes from — every result cites."
+          }
+        }
+      },
+      "description": "Deterministic resolution results, in §6.2 ranking order (may be empty on a failed resolution)."
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "citations"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The synthesized (possibly AI-authored) answer text."
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/citation" },
+          "description": "≥1 resolvable citation — the fail-closed rule (PRD #1 §5.2.7); an answer whose citation does not resolve is refused."
+        }
+      },
+      "description": "Present only on a synthesized answer (e.g. an AI help answer or the Helper Bee's output); plain lookups/searches carry results only."
+    },
+    "abstained": {
+      "type": "boolean",
+      "description": "true when a synthesized answer was requested but no resolvable citation supports one — abstaining is the correct fail-closed outcome, never a cite-less answer."
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index_digest", "product_version", "ts"],
+      "properties": {
+        "index_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The loran.index.v1 integrity digest of the bundle answered from."
+        },
+        "product_version": { "type": "string", "minLength": 1 },
+        "ts": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "description": "Answer timestamp, ISO 8601 UTC Z (Standard §14)."
+        }
+      },
+      "description": "Provenance of the answering bundle."
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["answer"],
+      "properties": { "abstained": { "const": false } },
+      "description": "A synthesized answer: citations enforced by the answer shape; abstained must be false."
+    },
+    {
+      "not": { "required": ["answer"] },
+      "properties": { "abstained": { "const": true } },
+      "description": "Abstention: no answer object present."
+    },
+    {
+      "not": { "required": ["answer"] },
+      "properties": { "abstained": { "const": false } },
+      "description": "A plain lookup/search/describe response: results only, no synthesized answer requested."
+    }
+  ]
+}

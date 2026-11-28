@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator_proto_vector.v1.json",
+  "title": "operator_proto_vector.v1",
+  "description": "The shape of an Operator wire-protocol golden vector (Majestic-Contract-Schemas §5.27). Each vector under vectors/operator-proto/ is one input the receiving peer's decoder is given, in a named connection state, with the outcome it must produce. The corpus seeds the frame-decoder fuzz target (CI-Automation §5) and the family-E frame probes. Stability: Stable (validator for the corpus). Corpus infrastructure per the hashline_vector.v1 / operator_profile_vector.v1 precedent — it takes no §4 registry row of its own.",
+  "$comment": "The input is EXACTLY ONE of: frame (a JSON object sent as one line — the common case), raw (the exact line text, for framing faults expressible as text), raw_b64 (exact bytes, for invalid UTF-8), or generated (a filled line of a given length, for size limits a file should not carry literally). The outcome is EXACTLY ONE of accept or reject. A vector carrying both or neither is itself a failing fixture.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "protocol", "direction", "state", "expect"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+    "description": { "type": "string" },
+    "protocol": { "const": "operator.proto.v1" },
+    "direction": { "enum": ["host-to-engine", "engine-to-host"] },
+    "state": {
+      "description": "The receiver's connection state when the input arrives. `established` means hello completed; setup lists what the state assumes beyond that (e.g. an open session, an in-flight id).",
+      "enum": ["pre-hello", "established"]
+    },
+    "setup": { "type": "array", "items": { "type": "string" } },
+    "frame": { "type": "object" },
+    "raw": { "type": "string" },
+    "raw_b64": { "type": "string", "contentEncoding": "base64" },
+    "generated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fill", "length", "terminated"],
+      "properties": {
+        "fill": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "length": { "type": "integer", "minimum": 1, "description": "Bytes before the terminating LF." },
+        "terminated": { "type": "boolean" }
+      }
+    },
+    "expect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accept"],
+          "properties": {
+            "accept": { "const": true },
+            "response": { "type": "object", "description": "The response the receiver sends, where the vector pins it." },
+            "note": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reject"],
+          "properties": {
+            "reject": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "closes"],
+              "properties": {
+                "code": { "type": "string", "pattern": "^proto\\." },
+                "closes": { "type": "boolean" },
+                "schema_invalid": { "type": "boolean", "description": "true when the frame itself fails operator.proto.v1 (a schema fault); false when it is well-formed and refused by protocol state." }
+              }
+            },
+            "note": { "type": "string" }
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    { "required": ["frame"] },
+    { "required": ["raw"] },
+    { "required": ["raw_b64"] },
+    { "required": ["generated"] }
+  ]
+}

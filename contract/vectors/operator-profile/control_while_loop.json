@@ -1,0 +1,20 @@
+{
+  "name": "control_while_loop",
+  "description": "while is a statement that produces nothing; its body is a block that may assign an enclosing mut, and the trailing $i is the program's value (ruling Q18).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "grammar",
+    "bindings"
+  ],
+  "source": "mut i = 0\nwhile $i < 3 {\n  $i = $i + 1\n}\n$i",
+  "expected_parse": {
+    "canonical": "mut i = 0\nwhile ($i < 3) { $i = ($i + 1) }\n$i"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 3
+    }
+  }
+}

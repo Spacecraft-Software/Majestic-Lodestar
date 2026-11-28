@@ -1,0 +1,16 @@
+{
+  "name": "frame_duplicate_key",
+  "description": "An object carrying the same key twice.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "{\"id\":1,\"command\":\"op.cancel\",\"command\":\"op.submit\",\"params\":{}}\n",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    },
+    "note": "Parsers disagree on which duplicate wins, so a duplicate key is a smuggling vector and is refused, never resolved."
+  }
+}

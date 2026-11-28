@@ -1,0 +1,47 @@
+{
+  "name": "operator_precedence_lower_tiers",
+  "description": "The precedence table below `**` / `*` / `+` (Q74), as a byte comparison: `**` is right-associative; `mod` binds tighter than `+`; `+` tighter than `bit-shl`; `bit-shl` tighter than `==`; `bit-and` tighter than `bit-xor` tighter than `bit-or`; `<` tighter than `and`; `and` tighter than `xor` tighter than `or`. Each row's opposite grouping gives a different result (64, 0, 5, a type error, 4, a type error, false), so a wrong table fails twice. The boundaries comparison/`bit-and` and `bit-or`/`and` have no row: under the correct table any unparenthesized mix at those boundaries is a type error (`1 bit-and 3 == 1` is `1 bit-and (3 == 1)`, int against bool), so no accepted program pins them.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{p: (2 ** 3 ** 2), m: (1 + 7 mod 4), s: (1 bit-shl 2 + 1), c: (1 bit-shl 1 == 2), b: (1 bit-or 6 bit-xor 3 bit-and 5), a: (1 < 2 and false), l: (true or true xor true and false)}",
+  "expected_parse": {
+    "canonical": "{p: (2 ** (3 ** 2)), m: (1 + (7 mod 4)), s: (1 bit-shl (2 + 1)), c: ((1 bit-shl 1) == 2), b: (1 bit-or (6 bit-xor (3 bit-and 5))), a: ((1 < 2) and false), l: (true or (true xor (true and false)))}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "p": {
+          "kind": "int",
+          "value": 512
+        },
+        "m": {
+          "kind": "int",
+          "value": 4
+        },
+        "s": {
+          "kind": "int",
+          "value": 8
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "int",
+          "value": 7
+        },
+        "a": {
+          "kind": "bool",
+          "value": false
+        },
+        "l": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

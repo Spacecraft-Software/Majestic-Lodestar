@@ -1,0 +1,17 @@
+{
+  "name": "control_for_in_pipeline_refused",
+  "description": "for is a statement, not a pipeline stage: written as the upstream stage of a multi-stage pipeline it is refused at parse rather than yielding null (Rulings Q62).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "pipeline"
+  ],
+  "source": "for x in [1, 2] { $x } | $in",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.control_flow.loop_in_pipeline",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "for written as a stage of a multi-stage pipeline; for is a statement, not a pipeline stage"
+  }
+}

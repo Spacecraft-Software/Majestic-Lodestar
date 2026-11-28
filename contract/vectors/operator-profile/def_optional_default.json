@@ -1,0 +1,45 @@
+{
+  "name": "def_optional_default",
+  "description": "`name: T = default` is the optional parameter kind with a default: absent, the parameter takes the default; supplied, the argument (ruling Q45).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def f [a: int, b: int = 5] { [$a, $b] }\n[(f 1), (f 1 2)]",
+  "expected_parse": {
+    "canonical": "def f [a: int, b: int = 5] { [$a, $b] }\n[(f 1), (f 1 2)]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "int",
+              "value": 5
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "int",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

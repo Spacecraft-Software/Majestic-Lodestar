@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/hashline.v1.json",
+  "title": "hashline.v1",
+  "description": "The BLAKE3-tagged-line agent-edit primitive — frozen tag derivation params + the LINE:TAG reference grammar + the six-op edit set (defined by S-HASH-1/S-HASH-2, Majestic-Hashline-Spec §2/§3/§4). The top-level object is a concept's declared hashline parameters (which must equal the frozen constants); the $defs are the reusable tag/ref/span/op shapes other schemas reference. Stability: Frozen.",
+  "$comment": "TAG = lowerhex(BLAKE3(line_bytes)[0..k]) where line_bytes is the line's exact UTF-8 bytes EXCLUDING its terminator (\\n or \\r\\n); no normalization (trailing whitespace is significant). k=6 bytes -> a 12-char lowercase-hex tag. Identical lines intentionally share a tag, disambiguated by LINE. A bare line number without a tag is NOT a hashline reference and is rejected on the agent path. The canonical wire form of a target is the string ref/span grammar (§3), portable across all seven concepts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["alg", "k"],
+  "properties": {
+    "alg": {
+      "const": "blake3",
+      "description": "The hash algorithm. Pinned constant; a change of hash is a hashline.v2 migration, never an in-place swap (PQC posture)."
+    },
+    "k": {
+      "const": 6,
+      "description": "Tag truncation length in BYTES of the BLAKE3 digest (48 bits -> 12 hex chars). The one tunable parameter; locked at C1 M1."
+    }
+  },
+  "$defs": {
+    "tag": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{12}$",
+      "description": "A 12-character lowercase-hex line tag: lowerhex(BLAKE3(line_bytes)[0..6])."
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "A 1-based line number. LINE gives position; TAG verifies content at that position."
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[0-9]+:[0-9a-f]{12}$",
+      "description": "A single-line reference LINE:TAG (e.g. 42:a1b2c3d4e5f6)."
+    },
+    "span": {
+      "type": "string",
+      "pattern": "^[0-9]+:[0-9a-f]{12}-[0-9]+:[0-9a-f]{12}$",
+      "description": "An inclusive multi-line range START:tag-END:tag (e.g. 42:a1b2c3d4e5f6-45:0f0e0d0c0b0a)."
+    },
+    "op": {
+      "description": "One S-HASH-2 edit operation. The editor verifies every cited tag against the current snapshot and rejects the whole set on any mismatch (atomicity, §4/§5).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "ref", "text"],
+          "properties": {
+            "op": { "const": "replace" },
+            "ref": { "$ref": "#/$defs/ref" },
+            "text": { "type": "string", "description": "Replacement payload (0+ lines via embedded newlines; no trailing newline)." },
+            "col_range": {
+              "type": "array",
+              "prefixItems": [
+                { "type": "integer", "minimum": 0 },
+                { "type": "integer", "minimum": 0 }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Optional sub-line write narrowing (additive, v1.11.0; S-HASH-1 §4): [start, end) byte offsets into line_bytes, 0-based end-exclusive, both on UTF-8 code-point boundaries. Narrows the WRITE only — the tag still verifies the entire line, so any same-line drift is stale. Out-of-bounds or mid-code-point is the structured rejection hashline.col_range.invalid (not a stale); two col_range replaces on one line in one set are the structured rejection hashline.col_range.ambiguous (v1.12.0). Ranges are validated only on a set whose every tag is fresh: a stale set answers stale whatever its ranges (Hashline Spec §4, order of checks)."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "ref", "text"],
+          "properties": {
+            "op": { "enum": ["insert_after", "insert_before"] },
+            "ref": { "$ref": "#/$defs/ref" },
+            "text": { "type": "string", "description": "Insertion payload (0+ lines via embedded newlines; no trailing newline)." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "span", "text"],
+          "properties": {
+            "op": { "const": "replace_span" },
+            "span": { "$ref": "#/$defs/span" },
+            "text": { "type": "string", "description": "Replacement for the inclusive range (0+ lines)." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "ref"],
+          "properties": {
+            "op": { "const": "delete" },
+            "ref": { "$ref": "#/$defs/ref" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "span"],
+          "properties": {
+            "op": { "const": "delete_span" },
+            "span": { "$ref": "#/$defs/span" }
+          }
+        }
+      ]
+    },
+    "edit_set": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/op" },
+      "description": "An atomic, all-or-nothing set of ops (§5.11): every tag is verified against one snapshot; any stale tag rejects the whole set with no mutation."
+    }
+  }
+}

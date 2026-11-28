@@ -1,0 +1,56 @@
+{
+  "name": "hello_ok",
+  "description": "The first frame is hello; the engine answers with the negotiated version, the declared.shell block and its limits.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "pre-hello",
+  "frame": {
+    "id": 1,
+    "command": "hello",
+    "params": {
+      "protocol": {
+        "major": 1,
+        "minors": [
+          0
+        ]
+      },
+      "client": {
+        "name": "mj",
+        "version": "0.1.0"
+      },
+      "relay": false
+    }
+  },
+  "expect": {
+    "accept": true,
+    "response": {
+      "id": 1,
+      "metadata": {
+        "protocol": {
+          "major": 1,
+          "minor": 0
+        }
+      },
+      "data": {
+        "protocol": {
+          "major": 1,
+          "minor": 0
+        },
+        "declared": {
+          "shell": {
+            "link": "out-of-process",
+            "profile_versions": [
+              "v1"
+            ],
+            "posix_passthrough": true,
+            "login_bootstrap": true
+          }
+        },
+        "limits": {
+          "max_frame_bytes": 1048576,
+          "max_inflight": 64
+        }
+      }
+    }
+  }
+}

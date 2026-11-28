@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/conformance_report.v1.json",
+  "title": "conformance_report.v1",
+  "description": "The Touchstone harness output — the CLI Standard's JSON envelope, consumed by PRD #1 §15 and the Bake-Off Scorecard (Majestic-Conformance-Harness §9). family_F_harness (the Beehive harness floor, §8b) reports PENDING before its milestone phase-in — never a silent pass. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "concept",
+    "adapter_version",
+    "harness_commit",
+    "reference_hw",
+    "timestamp",
+    "declared",
+    "family_A_conformance",
+    "family_B_kill",
+    "family_C_parity",
+    "family_D_bench",
+    "family_E_escape",
+    "verdict"
+  ],
+  "properties": {
+    "schema": {
+      "const": "majestic.conformance.v1"
+    },
+    "concept": {
+      "type": "string",
+      "description": "C1 … C11 / C3a / C3b / C4b."
+    },
+    "adapter_version": {
+      "type": "string"
+    },
+    "harness_commit": {
+      "type": "string"
+    },
+    "reference_hw": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp (trailing Z; Standard §14)."
+    },
+    "declared": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "isolation_level": {
+          "type": "string"
+        },
+        "parity_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "data_loss_floor_ms": {
+          "type": "number"
+        }
+      },
+      "description": "The concept's declared levels/floors (§15)."
+    },
+    "family_A_conformance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "items"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "FAIL"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "family_B_kill": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "F0..F7 results + soak {hours, result}."
+    },
+    "family_C_parity": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "anchors/hashline/snapshot/render (+ scene vectors, S-SCENE-3)."
+    },
+    "family_D_bench": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Benchmark numbers + regressions[]."
+    },
+    "family_E_escape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "FAIL"
+          ]
+        },
+        "per_concept_residual": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "family_F_harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "PENDING"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "description": "The Beehive harness floor (§8b); PENDING before its milestone phase-in."
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL"
+      ],
+      "description": "PASS iff A,B,C,E pass and D meets floors (family F joins through the §15 gate set at its phase)."
+    },
+    "attestations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "signer",
+          "date"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

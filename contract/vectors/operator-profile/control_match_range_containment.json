@@ -1,0 +1,19 @@
+{
+  "name": "control_match_range_containment",
+  "description": "A range pattern matches by containment, not equality: 5 is in 4..6 (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "values"
+  ],
+  "source": "match 5 { 4..6 => \"in\", _ => \"out\" }",
+  "expected_parse": {
+    "canonical": "match 5 { 4..6 => \"in\", _ => \"out\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "in"
+    }
+  }
+}

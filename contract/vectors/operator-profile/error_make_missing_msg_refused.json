@@ -1,0 +1,18 @@
+{
+  "name": "error_make_missing_msg_refused",
+  "description": "msg is required in the error make record: a record without it is refused at evaluation (Rulings Q69).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling"
+  ],
+  "source": "error make {code: \"app.x\"}",
+  "expected_parse": {
+    "canonical": "error make {code: \"app.x\"}"
+  },
+  "expected_error": {
+    "code": "operator.profile.error_handling.error_make_field",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "error make record has no msg; msg is required"
+  }
+}

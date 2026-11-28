@@ -1,0 +1,28 @@
+{
+  "name": "grammar_comment_token_start",
+  "description": "`#` opens a comment only where it begins a token — at the start of a line or after whitespace (ruling Q17). A `#` inside a token is an ordinary character: `1#2` in a list is the bare-word string 1#2 and \"a#b\" holds no comment, while the whole-line `# heading` and the whitespace-preceded `#tail` are comments and vanish from the canonical form (R1).",
+  "profile_version": "v1",
+  "coverage": [
+    "grammar",
+    "values"
+  ],
+  "source": "# heading\nlet a = [1#2, \"a#b\"] #tail\n$a",
+  "expected_parse": {
+    "canonical": "let a = [1#2, \"a#b\"]\n$a"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "string",
+          "value": "1#2"
+        },
+        {
+          "kind": "string",
+          "value": "a#b"
+        }
+      ]
+    }
+  }
+}

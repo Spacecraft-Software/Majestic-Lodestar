@@ -1,0 +1,13 @@
+{
+  "name": "ref_to_anchor_resolution",
+  "description": "hashline.resolve semantics (adapter_command.v1): a fresh LINE:TAG resolves to the byte offset of that line's start; a stale tag is rejected with the line's CURRENT LINE:TAG so the agent can re-read; a line past the end is out of range; a bare line number is not a hashline reference and is rejected on the agent path (hashline.v1 grammar).",
+  "buffer": "alpha\nbeta\ngamma",
+  "resolve": [
+    { "ref": "1:644a9bc57c60", "expect": { "pos": 0 } },
+    { "ref": "2:c607f0e66519", "expect": { "pos": 6 } },
+    { "ref": "3:039b3fa6c7a5", "expect": { "pos": 11 } },
+    { "ref": "2:000000000000", "expect": { "stale": "2:c607f0e66519" } },
+    { "ref": "4:c607f0e66519", "expect": { "error": "line_out_of_range" } },
+    { "ref": "2", "expect": { "error": "malformed_ref" } }
+  ]
+}

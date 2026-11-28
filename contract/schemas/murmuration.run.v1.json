@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/murmuration.run.v1.json",
+  "title": "murmuration.run.v1",
+  "description": "The orchestrator run record (Murmuration Ext PRD §5.1; lockstep mirror Majestic-Contract-Schemas §5.10). With coordinator_seed fixed and output digests recorded, a run replays deterministically (§6.4). outcome is the BH-16a terminal scalar reward slot — the Verifier's ACCEPT mapped to the papers' {0,1} signal; inert until the §12 offline, PFA-fenced job consumes it. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "workflow_hash",
+    "coordinator_seed",
+    "started_ts",
+    "status",
+    "step_results"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "description": "Session-unique."
+    },
+    "workflow_hash": {
+      "type": "string",
+      "description": "BLAKE3 of the murmuration.workflow.v1 artifact this run executed."
+    },
+    "coordinator_seed": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Makes the run replayable (§6.4)."
+    },
+    "started_ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp (trailing Z; Standard §14)."
+    },
+    "ended_ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+      "description": "Optional end timestamp."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "accepted",
+        "budget-exhausted",
+        "stopped",
+        "failed"
+      ]
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reward",
+        "source"
+      ],
+      "properties": {
+        "reward": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "verifier",
+            "checks"
+          ]
+        }
+      },
+      "description": "Terminal scalar reward (BH-16a; §12 offline, PFA-fenced)."
+    },
+    "step_results": {
+      "type": "array",
+      "items": {
+        "$ref": "murmuration.step-result.v1.json"
+      }
+    }
+  }
+}

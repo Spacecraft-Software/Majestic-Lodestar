@@ -1,0 +1,19 @@
+{
+  "name": "cellpath_wrong_kind_index_on_record",
+  "description": "An integer step on a record is a wrong-container-kind step, never a lookup of a key named \"0\": it raises in the optional form as in the required one (rulings Q32, Q33).",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path",
+    "error_handling"
+  ],
+  "source": "let r = {a: 1}\n$r.0?",
+  "expected_parse": {
+    "canonical": "let r = {a: 1}\n$r.0?"
+  },
+  "expected_error": {
+    "code": "operator.profile.cell_path.miss",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "wrong_kind"
+  }
+}

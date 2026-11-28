@@ -1,0 +1,13 @@
+{
+  "name": "subline_col_range_invalid",
+  "description": "A col_range offset falling mid-code-point is a structured rejection, not a stale: byte 1 of 'héllo' splits the two-byte 'é' (bytes [1,3)), so the request itself is invalid — hashline.col_range.invalid, buffer unmutated. Out-of-bounds offsets answer the same code. The tag here is fresh; with a stale tag the answer would be stale (order of checks, v1.12.0; see col_range_invalid_and_stale).",
+  "buffer": "héllo",
+  "snapshot": { "buffer_id": "subline_col_range_invalid", "generation": 0, "ts": "2026-08-17T00:00:00Z" },
+  "listing": [
+    "1:4e406513432b  héllo"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "1:4e406513432b", "text": "X", "col_range": [1, 2] }
+  ],
+  "expect": { "result": "error", "code": "hashline.col_range.invalid" }
+}

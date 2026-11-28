@@ -1,0 +1,25 @@
+{
+  "name": "ai_relay_request",
+  "description": "The engine hands an ai-register line to the host.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "setup": [
+    "hello declared relay: true",
+    "session s1 open"
+  ],
+  "frame": {
+    "id": "e-1",
+    "command": "op.ai.relay",
+    "params": {
+      "session_id": "s1",
+      "block_id": "b5",
+      "line": "explain this error",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "Sent only because the host declared relay:true in hello. `line` is the prompt after the register keyword or alias (`ai explain this error` typed); the host knows the register from the command itself (Contract-Schemas 1.28.0)."
+  }
+}

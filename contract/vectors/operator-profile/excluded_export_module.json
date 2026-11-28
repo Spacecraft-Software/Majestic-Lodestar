@@ -1,0 +1,17 @@
+{
+  "name": "excluded_export_module",
+  "description": "export module given a path loads an on-disk file as a module at parse time; withheld with the rest of the module-loading spellings.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "export module /tmp/mod.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "export module resolves a module file at parse time",
+    "excluded_construct": "export module"
+  }
+}

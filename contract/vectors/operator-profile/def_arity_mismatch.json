@@ -1,0 +1,17 @@
+{
+  "name": "def_arity_mismatch",
+  "description": "The arity half of the def error contract. The refusal is at PARSE time — a typed signature that is only checked at call time buys none of what the signature exists for.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "error_handling"
+  ],
+  "source": "def add [a: int, b: int] { $a + $b }\nadd 1",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.arity_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "call supplies 1 positional argument; the signature requires 2"
+  }
+}

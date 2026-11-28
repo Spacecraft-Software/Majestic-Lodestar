@@ -1,0 +1,19 @@
+{
+  "name": "operator_regex_backtrack_limit",
+  "description": "A regex match that exceeds the pinned engine's backtrack limit (Q81; fancy-regex 0.20.2's default of 1,000,000 backtracks, ruling U3) is an evaluation-time error, never a silent result: for `=~` as for its negation. The backreference forces fancy-regex's backtracking VM, and `(a|aa)+` against a run of `a`s with no `b` grows the search like the Fibonacci numbers; against fancy-regex 0.19.2 the limit was first hit at 26 `a`s (probe of the shipped Operator shell, 2026-10-03, where the substrate yields true for BOTH `=~` and `!~`), so 40 leaves a wide margin. C1 overrides the substrate's unwrap_or(true) / !unwrap_or(false).",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "error_handling"
+  ],
+  "source": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" =~ '^(a|aa)+\\1b'",
+  "expected_parse": {
+    "canonical": "(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" =~ '^(a|aa)+\\1b')"
+  },
+  "expected_error": {
+    "code": "operator.profile.operators.regex_limit",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "the match exceeds the regex engine's backtrack limit (=~)"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "duplicate_inflight_id",
+  "description": "A second request reusing an in-flight id.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open",
+    "request id 16 in flight"
+  ],
+  "frame": {
+    "id": 16,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-4",
+      "line": "ls",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.id.duplicate",
+      "closes": false,
+      "schema_invalid": false
+    }
+  }
+}

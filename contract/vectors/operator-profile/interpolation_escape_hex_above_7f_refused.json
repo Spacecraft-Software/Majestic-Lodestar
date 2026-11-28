@@ -1,0 +1,16 @@
+{
+  "name": "interpolation_escape_hex_above_7f_refused",
+  "description": "`\\xHH` is admitted only for 00-7F (ruling Q61); an escape in 80-FF is refused at parse with its own code, operator.profile.interpolation.escape_out_of_range, the reason naming the escape (follow-up ruling F3): the byte would not be UTF-8, and a code point above 7F is spelled `\\u{...}`.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation"
+  ],
+  "source": "$\"\\x80\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.interpolation.escape_out_of_range",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "escape \\x80 is outside 00-7F; a code point above 7F is spelled \\u{...}"
+  }
+}

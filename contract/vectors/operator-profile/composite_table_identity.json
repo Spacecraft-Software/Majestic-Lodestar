@@ -1,0 +1,40 @@
+{
+  "name": "composite_table_identity",
+  "description": "The normative table identity: a table IS a list of records. The same source text denotes data_plane.v1 kind 'table', and an implementation that mints a distinct table type which merely PRINTS alike fails this row — the identity is contract, not a representation choice.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "data_plane_boundary"
+  ],
+  "source": "[{a: 1, b: \"x\"}, {a: 2, b: \"y\"}]",
+  "expected_parse": {
+    "canonical": "[{a: 1, b: \"x\"}, {a: 2, b: \"y\"}]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "table",
+      "value": [
+        {
+          "a": {
+            "kind": "int",
+            "value": 1
+          },
+          "b": {
+            "kind": "string",
+            "value": "x"
+          }
+        },
+        {
+          "a": {
+            "kind": "int",
+            "value": 2
+          },
+          "b": {
+            "kind": "string",
+            "value": "y"
+          }
+        }
+      ]
+    }
+  }
+}

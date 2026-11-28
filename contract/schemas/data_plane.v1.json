@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/data_plane.v1.json",
+  "title": "data_plane.v1",
+  "description": "The typed value vocabulary — unit scalars + records/tables with optional span and Sensitive wrapper (Majestic-Contract-Schemas §5.12; PRD #1 §5.2.2, ADR-020/021). A value vocabulary + viewer, not a computation engine. Stability: Frozen — changes only via a published, registered migration (§5.16 / S-MIG-3).",
+  "$comment": "NUON at rest is the AUTHORITATIVE encoding (unit-bearing scalars survive replay); this JSON form is the wire/test projection only. The §5.12 prose remains normative on any divergence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "null",
+        "bool",
+        "int",
+        "float",
+        "string",
+        "filesize",
+        "duration",
+        "date",
+        "range",
+        "token_count",
+        "cost",
+        "record",
+        "table",
+        "list",
+        "custom"
+      ],
+      "description": "null/bool/int/float/string = plain scalars; filesize/duration/date/range = unit-bearing scalars (Standard §14); token_count/cost = per-session accounting scalars (ADR-021); record/table/list = structured, cell-path addressable; custom = extension escape hatch."
+    },
+    "value": {
+      "description": "The payload; shape per kind (record = object of DataPlaneValue, table = array of records, list = array of DataPlaneValue). Any JSON type."
+    },
+    "unit": {
+      "type": "string",
+      "description": "For unit-bearing scalars: the unit tag (e.g. bytes, ms, ISO-8601 date, token, currency code)."
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Optional Stratum-style source span (ADR-021)."
+    },
+    "sensitive": {
+      "type": "boolean",
+      "description": "The Sensitive wrapper — S-OBS-1 redaction applies in logs, traces, the audit WAL, and outbound content (ADR-021; PRD #1 §9 egress policy)."
+    }
+  }
+}

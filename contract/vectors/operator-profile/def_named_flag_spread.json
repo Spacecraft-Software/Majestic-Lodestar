@@ -1,0 +1,54 @@
+{
+  "name": "def_named_flag_spread",
+  "description": "A record spread in argument position supplies named flags (ruling U4, upstream #18796): each field names a flag of the called command, a switch is set by `true` and left unset by `false` or `null`, and a `null` for a flag whose type does not accept null leaves that flag unset. `...{...}` is always a flag record; `...$var` and `...(expr)` spread a record into flags or a list into rest arguments, decided by the value.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "operators"
+  ],
+  "source": "def f [--x: int, --y: string, --z] { [$x, $y, $z] }\nlet o = {x: 2, z: false}\n[(f ...{x: 1, y: null, z: true}), (f ...$o)]",
+  "expected_parse": {
+    "canonical": "def f [--x: int, --y: string, --z] { [$x, $y, $z] }\nlet o = {x: 2, z: false}\n[(f ...{x: 1, y: null, z: true}), (f ...$o)]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "null",
+              "value": null
+            },
+            {
+              "kind": "bool",
+              "value": true
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 2
+            },
+            {
+              "kind": "null",
+              "value": null
+            },
+            {
+              "kind": "bool",
+              "value": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

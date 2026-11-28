@@ -1,0 +1,16 @@
+{
+  "name": "def_annotation_constraint_is_checked",
+  "description": "A constraint annotation is checked like a kind: a `list<int>` parameter refuses a statically known `list<string>` argument at parse (ruling Q49; the def type contract).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def f [l: list<int>] { $l }\nf [\"x\"]",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "argument 1 is a list<string>; the signature declares list<int>"
+  }
+}

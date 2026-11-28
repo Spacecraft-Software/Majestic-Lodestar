@@ -1,0 +1,19 @@
+{
+  "name": "interpolation_renders_ranges",
+  "description": "Ranges insert their canonical NUON text in each admitted form: inclusive, exclusive and open-ended (ruling Q60; forms admitted by ruling Q27).",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "values"
+  ],
+  "source": "$\"(1..3) (1..<3) (1..)\"",
+  "expected_parse": {
+    "canonical": "$\"(1..3) (1..<3) (1..)\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "1..3 1..<3 1.."
+    }
+  }
+}

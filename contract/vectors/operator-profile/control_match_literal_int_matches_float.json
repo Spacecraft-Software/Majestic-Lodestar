@@ -1,0 +1,19 @@
+{
+  "name": "control_match_literal_int_matches_float",
+  "description": "A literal pattern matches exactly when == is true: the int pattern 1 matches the float scrutinee 1.0. One equality for patterns and ==, not a stricter pattern equality (Rulings Q65).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "operators"
+  ],
+  "source": "match 1.0 { 1 => \"int arm\", _ => \"other\" }",
+  "expected_parse": {
+    "canonical": "match 1.0 { 1 => \"int arm\", _ => \"other\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "int arm"
+    }
+  }
+}

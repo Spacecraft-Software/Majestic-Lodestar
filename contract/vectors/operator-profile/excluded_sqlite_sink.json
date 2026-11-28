@@ -1,0 +1,17 @@
+{
+  "name": "excluded_sqlite_sink",
+  "description": "The sqlite surface is a sink with its own storage and its own file handles, compiled out with the rest at default-features = false.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "stor open",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the sqlite surface is an effect sink and is absent at compile time",
+    "excluded_construct": "stor"
+  }
+}

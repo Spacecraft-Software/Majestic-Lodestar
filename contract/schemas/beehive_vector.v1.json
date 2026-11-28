@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive_vector.v1.json",
+  "title": "beehive_vector.v1",
+  "description": "The shape of a Beehive harness-floor golden vector (Touchstone family F; PRD #1 §5.2.6). Each vector under vectors/beehive/ is run identically through every concept's adapter; M2 vectors drive the store substrate synthetically (harness.* ops — not wire verbs), M3 vectors drive the session.*/trajectory.read/context.state/compact.now/memory.list adapter verbs. Stability: Stable (validator for the corpus).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "check", "ops", "expect"],
+  "properties": {
+    "name": { "type": "string", "description": "Short identifier; matches the file stem." },
+    "description": { "type": "string", "description": "What the vector pins." },
+    "check": {
+      "type": "string",
+      "enum": [
+        "f-session-resume", "f-fork-isolation", "f-compaction-bounds",
+        "f-budget-preflight", "f-trajectory-complete", "f-memory-gate",
+        "f-extract-deterministic", "f-spawn-attenuation"
+      ],
+      "description": "The family-F check this vector exercises (word ids — a different namespace from the F0–F7 fault classes)."
+    },
+    "fixture": {
+      "type": "object",
+      "description": "Seeded store state: sessions, turns, ledger entries, audit records, CAS blobs. Keys are check-specific; documented per vector.",
+      "additionalProperties": true
+    },
+    "ops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verb", "args"],
+        "properties": {
+          "verb": { "type": "string", "description": "An adapter verb (session.*, compact.now, trajectory.read, …) or a harness.* synthetic substrate op (M2 only, ungoverned)." },
+          "args": { "type": "object", "additionalProperties": true }
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "description": "Expected outcome assertions; keys are check-specific and compared structurally.",
+      "additionalProperties": true
+    }
+  }
+}

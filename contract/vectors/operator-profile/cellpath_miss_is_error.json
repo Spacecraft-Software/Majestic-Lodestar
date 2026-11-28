@@ -1,0 +1,19 @@
+{
+  "name": "cellpath_miss_is_error",
+  "description": "THE most-drifted corner of the language, pinned. A required-form cell path onto an absent member RAISES; it does not quietly yield null. An implementation that returns null here accepts a program the profile refuses, which fails conformance exactly as squarely as refusing one it should accept.",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path",
+    "error_handling"
+  ],
+  "source": "let x = {a: 1}\n$x.missing",
+  "expected_parse": {
+    "canonical": "let x = {a: 1}\n$x.missing"
+  },
+  "expected_error": {
+    "code": "operator.profile.cell_path.miss",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "required-form cell path onto an absent record member"
+  }
+}

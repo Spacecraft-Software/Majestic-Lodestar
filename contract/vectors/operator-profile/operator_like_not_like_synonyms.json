@@ -1,0 +1,28 @@
+{
+  "name": "operator_like_not_like_synonyms",
+  "description": "`like` and `not-like` are exact synonyms of `=~` and `!~` (Q82), and the canonical form renders them as `=~` and `!~`, so the two spellings of one program produce one parse.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "grammar"
+  ],
+  "source": "{l: (\"abc\" like 'b'), n: (\"abc\" not-like '^b')}",
+  "expected_parse": {
+    "canonical": "{l: (\"abc\" =~ 'b'), n: (\"abc\" !~ '^b')}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "l": {
+          "kind": "bool",
+          "value": true
+        },
+        "n": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

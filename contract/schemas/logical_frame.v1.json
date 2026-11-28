@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/logical_frame.v1.json",
+  "title": "logical_frame.v1",
+  "description": "The renderer logical frame for parity comparison (Majestic-Contract-Schemas §5.6; PRD #1 §5.13). Touchstone compares two LogicalFrames (Penumbra vs Nova) at the declared parity level — a logical match, never a screenshot diff. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "level",
+    "text_grid",
+    "layout_tree",
+    "style_tokens",
+    "overlays",
+    "icon_tier"
+  ],
+  "properties": {
+    "level": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "The parity level this frame asserts (§5.13)."
+    },
+    "text_grid": {
+      "type": "array",
+      "items": {
+        "type": "array"
+      },
+      "description": "Rows of cells — chars + cursor."
+    },
+    "layout_tree": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Windows, splits, gutters (the §5.13 node taxonomy)."
+    },
+    "style_tokens": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Semantic theme tokens incl. §5.6 sub-tokens — no bare hex."
+    },
+    "overlays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "description": "Completion, hover, quake (§5.13 overlay nodes)."
+    },
+    "icon_tier": {
+      "type": "string",
+      "enum": [
+        "unicode",
+        "nerd",
+        "material"
+      ]
+    }
+  }
+}

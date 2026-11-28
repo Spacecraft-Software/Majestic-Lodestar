@@ -1,0 +1,19 @@
+{
+  "name": "control_match_literal_kinds_differ",
+  "description": "The other half of the one-equality rule: a string scrutinee never matches an int literal pattern, because \"1\" == 1 is false (cross-kind equality is false, operators.null_comparison). Rulings Q65, with Q77 pinning cross-kind == as false.",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "operators"
+  ],
+  "source": "match \"1\" { 1 => \"int arm\", _ => \"other\" }",
+  "expected_parse": {
+    "canonical": "match \"1\" { 1 => \"int arm\", _ => \"other\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "other"
+    }
+  }
+}

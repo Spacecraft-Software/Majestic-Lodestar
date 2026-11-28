@@ -1,0 +1,19 @@
+{
+  "name": "binding_mut_reassign",
+  "description": "A mut binding is reassignable within its scope, and the assignment is a statement rather than an expression.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "operators"
+  ],
+  "source": "mut x = 1\n$x = $x + 41\n$x",
+  "expected_parse": {
+    "canonical": "mut x = 1\n$x = ($x + 41)\n$x"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "values_record_duplicate_key",
+  "description": "A key repeated literally within one record literal is refused at PARSE (ruling Q29), before evaluation begins — unlike a key repeated across a record spread, which can only be seen at evaluation.",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "{a: 1, a: 2}",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.values.duplicate_record_key",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "record key a is repeated in one record literal"
+  }
+}

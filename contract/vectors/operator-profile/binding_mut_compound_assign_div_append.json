@@ -1,0 +1,41 @@
+{
+  "name": "binding_mut_compound_assign_div_append",
+  "description": "The compound assignments `/=` (on a float mut, where the quotient keeps the binding's type) and `++=` (list append on a list mut), each preserved as written in the canonical form. Ruling Q38.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "operators"
+  ],
+  "source": "mut f = 10.5\n$f /= 0.25\nmut l = [1]\n$l ++= [2, 3]\n{f: $f, l: $l}",
+  "expected_parse": {
+    "canonical": "mut f = 10.5\n$f /= 0.25\nmut l = [1]\n$l ++= [2, 3]\n{f: $f, l: $l}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "f": {
+          "kind": "float",
+          "value": 42.0
+        },
+        "l": {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            },
+            {
+              "kind": "int",
+              "value": 2
+            },
+            {
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        }
+      }
+    }
+  }
+}

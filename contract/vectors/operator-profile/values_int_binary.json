@@ -1,0 +1,18 @@
+{
+  "name": "values_int_binary",
+  "description": "The binary integer prefix `0b` (distinct from the refused bracketed binary literal `0b[...]`) is an admitted int spelling (ruling Q21); the value is an int and the canonical form keeps the literal as spelled (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "0b101",
+  "expected_parse": {
+    "canonical": "0b101"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 5
+    }
+  }
+}

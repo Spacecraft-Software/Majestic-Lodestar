@@ -1,0 +1,20 @@
+{
+  "name": "interpolation_closure_unrenderable",
+  "description": "Interpolating a closure is an EVALUATE-stage error, operator.profile.interpolation.unrenderable (follow-up ruling F4): an interpolated non-string inserts its canonical NUON text, and a closure has none — it is not a data_plane.v1 kind (data_plane_boundary.open_gaps). The error holds until a data_plane migration gives a closure a form. The program parses, so expected_parse is its canonical form.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "closures",
+    "data_plane_boundary"
+  ],
+  "source": "let c = {|x| $x }\n$\"c is ($c)\"",
+  "expected_parse": {
+    "canonical": "let c = {|x| $x }\n$\"c is ($c)\""
+  },
+  "expected_error": {
+    "code": "operator.profile.interpolation.unrenderable",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "the interpolated value is a closure, which has no canonical NUON text"
+  }
+}

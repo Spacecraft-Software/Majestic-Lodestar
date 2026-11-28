@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/error_envelope.v1.json",
+  "title": "error_envelope.v1",
+  "description": "The uniform error shape every concept emits, so errors read identically across surfaces (Majestic-Contract-Schemas §5.2/§5.5). One of the six M0.0 frozen-gate load-bearing schemas. Stability: Stable. additionalProperties is left OPEN (the prose frames this as a format contract and never closes it), so surfaces may add fields (e.g. a runnable hint or a docs_url) without a major bump.",
+  "type": "object",
+  "required": ["class", "code", "message", "recoverable"],
+  "properties": {
+    "class": {
+      "$ref": "failure_class.v1.json",
+      "description": "The F0..F7 failure taxonomy class (failure_class.v1, §5.5)."
+    },
+    "code": {
+      "type": "string",
+      "description": "A stable, namespaced error code (e.g. \"seraph.denied\")."
+    },
+    "capability": {
+      "$ref": "capability.v1.json",
+      "description": "Optional. The capability involved — present for policy/Seraph errors (capability.v1, §5.4)."
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional. The resource (path/URL/target) involved — present for I/O / resource errors."
+    },
+    "message": {
+      "type": "string",
+      "description": "Human-readable diagnostic message."
+    },
+    "recoverable": {
+      "type": "boolean",
+      "description": "Whether the failure is recoverable — THE retryability predicate. No synonym field exists (a `retryable` alias is deliberately absent)."
+    },
+    "effect_status": {
+      "enum": ["none", "partial", "complete", "unknown"],
+      "description": "Optional (additive, Contract-Schemas v1.23.0; PRD #1 §5.2.8, ADR-030). Whether the effect this error accompanies actually fired. Restoring source does not undo a sent request, a deployment, or a deletion, so a failure must be able to state effect status; `unknown` is first-class and a retry after `unknown`/`partial` requires reconciliation (and, for a dangerous operation, a fresh human decision — seraph.approval.v1)."
+    },
+    "hint": {
+      "type": "string",
+      "description": "Optional (additive, Contract-Schemas v1.23.0). A structured recovery suggestion — data a human or an agent reads, NEVER a command a runtime executes."
+    }
+  }
+}

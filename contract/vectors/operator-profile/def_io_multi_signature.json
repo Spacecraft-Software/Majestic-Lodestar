@@ -1,0 +1,28 @@
+{
+  "name": "def_io_multi_signature",
+  "description": "The multi-signature list form is admitted: the pipeline input is matched against the listed signatures in order (ruling Q52).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "pipeline"
+  ],
+  "source": "def f []: [int -> int, string -> string] { $in }\n[(1 | f), (\"a\" | f)]",
+  "expected_parse": {
+    "canonical": "def f []: [int -> int, string -> string] { $in }\n[(1 | f), (\"a\" | f)]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 1
+        },
+        {
+          "kind": "string",
+          "value": "a"
+        }
+      ]
+    }
+  }
+}

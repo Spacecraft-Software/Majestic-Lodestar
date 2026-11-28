@@ -1,0 +1,27 @@
+{
+  "name": "event_block_finished_with_decision",
+  "description": "A block that spawned a child finishes.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "frame": {
+    "event": "op.block.finished",
+    "session_id": "s1",
+    "seq": 3,
+    "data": {
+      "block_id": "b1",
+      "status": "ok",
+      "exit_code": 0,
+      "rendered": "",
+      "decisions": [
+        {
+          "request_id": "sess-1#4"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "Decisions are referenced by request_id only — never an inlined record, never a token."
+  }
+}

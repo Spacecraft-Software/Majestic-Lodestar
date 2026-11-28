@@ -1,0 +1,37 @@
+{
+  "name": "col_range_ambiguous_same_line",
+  "description": "Two col_range replaces addressing the same line in one set are ambiguous (v1.12.0): the structured code is hashline.col_range.ambiguous, distinct from hashline.col_range.invalid because the remedy differs — one whole-line replace, not corrected offsets. Both ranges are valid on their own; the buffer is unmutated.",
+  "buffer": "hello",
+  "snapshot": {
+    "buffer_id": "col_range_ambiguous_same_line",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:ea8f163db386  hello"
+  ],
+  "edit_set": [
+    {
+      "op": "replace",
+      "ref": "1:ea8f163db386",
+      "text": "J",
+      "col_range": [
+        0,
+        1
+      ]
+    },
+    {
+      "op": "replace",
+      "ref": "1:ea8f163db386",
+      "text": "O",
+      "col_range": [
+        4,
+        5
+      ]
+    }
+  ],
+  "expect": {
+    "result": "error",
+    "code": "hashline.col_range.ambiguous"
+  }
+}

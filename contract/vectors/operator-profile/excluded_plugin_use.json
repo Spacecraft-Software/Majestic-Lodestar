@@ -1,0 +1,17 @@
+{
+  "name": "excluded_plugin_use",
+  "description": "plugin use is a PARSER KEYWORD in the pinned substrate (compiled under the plugin feature): it loads a registered plugin's commands at parse time. The nu-plugin protocol and every plugin-registry construct are outside the profile — a plugin is a foreign process with its own effect surface. Every plugin spelling owes its own negative vector; Purser (PRD #1 §5.5.1) remains the gated interop path.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "plugin use example",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the nu-plugin protocol is outside the profile",
+    "excluded_construct": "plugin use"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "values_table_key_order_insensitive",
+  "description": "A list of records is kind table when every record has the same key SET, in any order (ruling Q30); each row keeps its own source key order.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "data_plane_boundary"
+  ],
+  "source": "[{a: 1, b: 2}, {b: 3, a: 4}]",
+  "expected_parse": {
+    "canonical": "[{a: 1, b: 2}, {b: 3, a: 4}]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "table",
+      "value": [
+        {
+          "a": {
+            "kind": "int",
+            "value": 1
+          },
+          "b": {
+            "kind": "int",
+            "value": 2
+          }
+        },
+        {
+          "b": {
+            "kind": "int",
+            "value": 3
+          },
+          "a": {
+            "kind": "int",
+            "value": 4
+          }
+        }
+      ]
+    }
+  }
+}

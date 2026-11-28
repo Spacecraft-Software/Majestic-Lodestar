@@ -1,0 +1,11 @@
+{
+  "name": "extra_blank_line_is_content",
+  "description": "An extra blank line the program prints is content and is written, with the file's terminator.",
+  "input": "a\nb\n",
+  "program": "{ print } NR == 1 { print \"\" }",
+  "expect": {
+    "text": "a\n\nb\n",
+    "changed": true,
+    "endings_differ": false
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive.recipe.v1.json",
+  "title": "beehive.recipe.v1",
+  "description": "A parameterized, shareable, capability-ceilinged single-agent task capsule (Majestic-Contract-Schemas §5.17; PRD #1 §5.5, §5.5.1; S-BEE-1). The capability_ceiling intersects, never expands, the session grant (§9 spawn-attenuation semantics); recipes distribute as Quartermaster packages (install ≠ trust; project-local recipes behind the project-trust gate); expected_artifacts binds completion to ADR-012 verifiable artifacts. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "prompt_template", "capability_ceiling"],
+  "properties": {
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "params": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "required"],
+        "properties": {
+          "name": { "type": "string" },
+          "required": { "type": "boolean" },
+          "default": { "description": "Optional default value; any JSON type." }
+        }
+      }
+    },
+    "prompt_template": { "type": "string", "description": "The parameterized task prompt." },
+    "instruction_refs": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Optional instruction-file references, loaded as labeled ledger entries."
+    },
+    "capability_ceiling": {
+      "type": "array",
+      "items": { "$ref": "capability.v1.json" },
+      "description": "The ceiling the recipe may use — intersected with (never expanding) the session grant."
+    },
+    "profile": { "type": ["string", "null"], "description": "Optional named Seraph policy bundle (§5.4)." },
+    "workflow_ref": { "type": ["string", "null"], "description": "Optional murmuration.workflow.v1 escalation — no hard Murmuration dependency." },
+    "expected_artifacts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "ADR-012 artifact kinds the recipe run should produce."
+    }
+  }
+}

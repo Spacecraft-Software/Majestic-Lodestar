@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/murmuration.workflow.v1.json",
+  "title": "murmuration.workflow.v1",
+  "description": "The agentic-orchestrator plan — a nodes/edges graph with role-typed, capability-declared steps (Murmuration Ext PRD §5; Majestic-Contract-Schemas §4; the first extension schema). topology is a friendly macro that expands into the authoritative nodes/edges graph before approval; the §6.5 structural gate validates the graph (Kahn ordering, ancestor-only access lists, lethal-trifecta refusal) before any run. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "goal",
+    "topology",
+    "budget",
+    "revision",
+    "nodes",
+    "edges",
+    "verify"
+  ],
+  "properties": {
+    "goal": {
+      "type": "string",
+      "description": "The user's objective (natural language)."
+    },
+    "topology": {
+      "type": "string",
+      "enum": [
+        "best-of-n",
+        "chain",
+        "tree-merge",
+        "verify-refine",
+        "plan-delegate-debate",
+        "handoff"
+      ],
+      "description": "A friendly MACRO; expands (before approval) into nodes/edges."
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_steps",
+        "max_depth",
+        "tokens",
+        "wall_clock_ms",
+        "cost"
+      ],
+      "properties": {
+        "max_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wall_clock_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "description": "Composes tighten-only beneath the Beehive per-session ceiling (PRD #1 §5.2.6)."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Bumped by each approved mid-run patch (workflow.patch.v1)."
+    },
+    "guardrails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stage",
+          "scope",
+          "check",
+          "on_fail"
+        ],
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output"
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "const": "workflow"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ],
+            "description": "Whole run, or a node id."
+          },
+          "check": {
+            "type": "string"
+          },
+          "on_fail": {
+            "type": "string",
+            "enum": [
+              "block",
+              "warn"
+            ],
+            "description": "block = fail-fast; never GRANTS — Seraph still decides."
+          }
+        }
+      },
+      "description": "Advisory CONTENT checks (§4.10), not the effect gate."
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefer",
+        "checks"
+      ],
+      "properties": {
+        "prefer": {
+          "const": "executable"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "tests",
+              "compile",
+              "lsp",
+              "hashline",
+              "path-exists",
+              "glob-exists",
+              "file-contains"
+            ]
+          }
+        },
+        "llm_judge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min_confidence"
+          ],
+          "properties": {
+            "min_confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "description": "Advisory ONLY; below threshold ⇒ flag for human review."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "role",
+        "subtask",
+        "worker_ref",
+        "access_list",
+        "capabilities",
+        "taint"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "task",
+            "fanout",
+            "merge",
+            "verify",
+            "loop",
+            "subworkflow",
+            "handoff"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "thinker",
+            "worker",
+            "verifier",
+            "helper",
+            "brainstormer",
+            "researcher",
+            "counselor",
+            "prd-writer",
+            "spec-writer",
+            "plan-writer",
+            "todo-writer",
+            "task-manager",
+            "advisor"
+          ],
+          "description": "The role roster (Ext PRD §4.2, §4.11, §4.12–§4.21); the Trinity is exactly thinker/worker/verifier. A thinker declares no capabilities; a helper declares none and returns citation-bearing help answers (loran.help.v1) or abstains — fail-closed. The Comb (the authoring pipeline, §4.12) is listed in arc order: brainstormer → researcher → counselor → prd-writer → spec-writer → plan-writer → todo-writer → task-manager; every Comb role except researcher declares no capabilities; a researcher may declare cap:network.http only (sourced claims or NO-FINDINGS — fail-closed); writer/task-manager output is returned as a document artifact, never persisted by the role. advisor (§4.21, prose alias: the Consultant Bee) is NOT a Comb member — it is the cross-cutting escalated second opinion, and a counselor escalation reaches it only through a user-approved workflow patch."
+        },
+        "subtask": {
+          "type": "string",
+          "description": "Natural-language instruction (the Conductor brief)."
+        },
+        "worker_ref": {
+          "type": "string",
+          "description": "Router-resolved; local-first (Lander) | remote (Uplink)."
+        },
+        "access_list": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Ids of prior nodes whose outputs are visible (minimal; provenance ⊆ reachability, §4.4)."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "capability.v1.json"
+          },
+          "description": "Default-deny; from the §9 vocabulary."
+        },
+        "taint": {
+          "type": "boolean",
+          "description": "Declared untrusted-input source (effective taint runtime-derived, §6.2)."
+        },
+        "loop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_iterations",
+            "body_entry",
+            "verifier"
+          ],
+          "properties": {
+            "max_iterations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "body_entry": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "verifier": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "kind = loop."
+        },
+        "subflow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_depth",
+            "child_workflow_hash"
+          ],
+          "properties": {
+            "max_depth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "child_workflow_hash": {
+              "type": "string"
+            }
+          },
+          "description": "kind = subworkflow."
+        },
+        "handoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "to_worker_ref",
+            "scoped_access"
+          ],
+          "properties": {
+            "to_worker_ref": {
+              "type": "string"
+            },
+            "scoped_access": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "description": "kind = handoff (§4.3); scoped_access ⊆ access_list — a handoff only narrows."
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "when"
+      ],
+      "properties": {
+        "from": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "when": {
+          "type": "string",
+          "enum": [
+            "success",
+            "blocked",
+            "accept",
+            "revise",
+            "needs-input",
+            "failure"
+          ]
+        }
+      }
+    }
+  }
+}

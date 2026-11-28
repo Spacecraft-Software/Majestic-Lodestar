@@ -1,0 +1,26 @@
+{
+  "name": "line_zero_on_nonempty_buffer_is_stale",
+  "description": "Line 0 (v1.13.0): the line-0 ref is fresh only while the buffer has no lines, so on a non-empty buffer it answers stale; the agent re-reads and uses insert_before on line 1.",
+  "buffer": "a\n",
+  "snapshot": {
+    "buffer_id": "line_zero_on_nonempty_buffer_is_stale",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:17762fddd969  a"
+  ],
+  "edit_set": [
+    {
+      "op": "insert_after",
+      "ref": "0:af1349b9f5f9",
+      "text": "x"
+    }
+  ],
+  "expect": {
+    "result": "stale",
+    "stale_refs": [
+      "0:af1349b9f5f9"
+    ]
+  }
+}

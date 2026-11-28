@@ -1,0 +1,18 @@
+{
+  "name": "def_quoted_multiword_name",
+  "description": "A quoted multi-word def name is admitted and is called by its words (ruling Q58). The canonical form keeps the name as written.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def \"f g\" [] { 1 }\nf g",
+  "expected_parse": {
+    "canonical": "def \"f g\" [] { 1 }\nf g"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 1
+    }
+  }
+}

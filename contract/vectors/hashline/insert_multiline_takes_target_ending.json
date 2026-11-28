@@ -1,0 +1,25 @@
+{
+  "name": "insert_multiline_takes_target_ending",
+  "description": "Line endings (v1.12.0): a payload's lines are split on its embedded LF, and each written line takes the target line's terminator — line 1 is CRLF, so both inserted lines end in CRLF.",
+  "buffer": "a\r\nb",
+  "snapshot": {
+    "buffer_id": "insert_multiline_takes_target_ending",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:17762fddd969  a",
+    "2:10e5cf3d3c8a  b"
+  ],
+  "edit_set": [
+    {
+      "op": "insert_after",
+      "ref": "1:17762fddd969",
+      "text": "x\ny"
+    }
+  ],
+  "expect": {
+    "result": "applied",
+    "text": "a\r\nx\r\ny\r\nb"
+  }
+}
