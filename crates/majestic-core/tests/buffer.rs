@@ -71,7 +71,7 @@ fn edits_are_journaled_and_saved_atomically() {
         "the acknowledgement follows the journal record"
     );
     assert!(buffer.is_modified());
-    buffer.save().expect("save");
+    let _ = buffer.save().expect("save");
     assert!(!buffer.is_modified());
     assert_eq!(fs::read_to_string(&path).expect("read"), "hello world\n");
     // No temporary file is left beside the original.
@@ -170,7 +170,7 @@ fn a_missing_file_opens_empty_and_is_created_on_save() {
     let (mut buffer, report) = Buffer::open(&path, &dir.state()).expect("opens");
     assert!(report.created);
     let _ = buffer.edit(insert(0, "fresh\n")).expect("edit");
-    buffer.save().expect("save");
+    let _ = buffer.save().expect("save");
     assert_eq!(fs::read_to_string(&path).expect("read"), "fresh\n");
 }
 
@@ -196,6 +196,149 @@ fn an_unusable_state_directory_degrades_to_unjournaled() {
     assert!(report.journal_error.is_some());
     let ack = buffer.edit(insert(0, "y")).expect("edits");
     assert!(!ack.journaled);
-    buffer.save().expect("saving still works");
+    let _ = buffer.save().expect("saving still works");
     assert_eq!(fs::read_to_string(&path).expect("read"), "yx\n");
+}
+
+/// Review of #6, finding 1: the save's temporary file is exclusively
+/// created under an unpredictable name; a symlink planted at the old,
+/// guessable name is never written through.
+#[cfg(unix)]
+#[test]
+fn a_planted_symlink_at_a_guessable_temp_name_is_not_followed() {
+    let dir = Scratch::new("planted");
+    let path = dir.file("f.txt", "x\n");
+    let victim = dir.file("victim.txt", "precious\n");
+    let guess = path.with_file_name(format!(".f.txt.mj-save-{}", std::process::id()));
+    std::os::unix::fs::symlink(&victim, &guess).expect("plant");
+    let mut buffer = open(&path, &dir.state());
+    let _ = buffer.edit(insert(0, "y")).expect("edit");
+    let _ = buffer.save().expect("save");
+    assert_eq!(fs::read_to_string(&victim).expect("read"), "precious\n");
+    assert_eq!(fs::read_to_string(&path).expect("read"), "yx\n");
+}
+
+/// Review of #6, finding 2: an empty hashline set journals nothing, so
+/// recovery cannot replay a phantom copy of the previous step.
+#[test]
+fn an_empty_hashline_set_leaves_nothing_to_replay() {
+    let dir = Scratch::new("empty-set");
+    let path = dir.file("g.txt", "hello\n");
+    let mut buffer = open(&path, &dir.state());
+    let _ = buffer.edit(insert(5, " world")).expect("edit");
+    let ack = buffer.apply_hashline(&[]).expect("an empty set applies");
+    assert!(!ack.journaled);
+    drop(buffer);
+    let buffer = open(&path, &dir.state());
+    assert_eq!(buffer.text().to_string(), "hello world\n");
+}
+
+/// Review of #6, finding 4: a save never silently overwrites a change made
+/// on disk since the buffer read the file; `save_over` is the explicit
+/// choice to.
+#[test]
+fn a_save_refuses_to_overwrite_an_outside_change() {
+    let dir = Scratch::new("outside");
+    let path = dir.file("h.txt", "v1\n");
+    let mut buffer = open(&path, &dir.state());
+    let _ = buffer.edit(insert(0, "mine ")).expect("edit");
+    fs::write(&path, "v2 from elsewhere\n").expect("write");
+    assert!(matches!(
+        buffer.save(),
+        Err(BufferError::ChangedOnDisk { .. })
+    ));
+    assert_eq!(
+        fs::read_to_string(&path).expect("read"),
+        "v2 from elsewhere\n"
+    );
+    let _ = buffer.save_over().expect("the explicit overwrite");
+    assert_eq!(fs::read_to_string(&path).expect("read"), "mine v1\n");
+}
+
+/// Review of #6, finding 5: saving through a dangling symlink creates the
+/// target and keeps the link.
+#[cfg(unix)]
+#[test]
+fn a_dangling_symlink_is_written_through_not_replaced() {
+    let dir = Scratch::new("dangling");
+    let target = dir.0.join("work").join("target.txt");
+    let link = dir.0.join("work").join("link.txt");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+    let (mut buffer, report) = Buffer::open(&link, &dir.state()).expect("opens");
+    assert!(report.created);
+    let _ = buffer.edit(insert(0, "through\n")).expect("edit");
+    let _ = buffer.save().expect("save");
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("meta")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_to_string(&target).expect("read"), "through\n");
+}
+
+/// Review of #6, finding 7: an incident the ledger cannot record is
+/// reported, never dropped.
+#[test]
+fn a_ledger_that_cannot_be_written_is_reported() {
+    let dir = Scratch::new("ledger");
+    let path = dir.file("i.txt", "a\n");
+    {
+        let mut buffer = open(&path, &dir.state());
+        let _ = buffer.edit(insert(0, "b")).expect("edit");
+    }
+    // The ledger's path is taken by a directory: no event can be appended.
+    fs::create_dir_all(dir.state().root().join("incidents.jsonl")).expect("block");
+    let (buffer, report) = Buffer::open(&path, &dir.state()).expect("still opens");
+    assert_eq!(buffer.text().to_string(), "ba\n");
+    assert!(report.ledger_error.is_some(), "{report:?}");
+}
+
+/// Review of #6, finding 8: when replay stops at a step that does not fit,
+/// the journal is set aside and a fresh one holds exactly what replayed, so
+/// edits made afterwards are recoverable too.
+#[test]
+fn a_replay_that_stops_early_never_buries_later_edits() {
+    use stratum::journal::{Journal, Step, StepKind};
+    let dir = Scratch::new("replay-stop");
+    let path = dir.file("j.txt", "hello\n");
+    let state = dir.state();
+    let journal_path = state.journal_for(&fs::canonicalize(&path).expect("canonical"));
+    let mut journal = Journal::create(
+        &journal_path,
+        b"hello\n",
+        &fs::canonicalize(&path)
+            .expect("canonical")
+            .display()
+            .to_string(),
+    )
+    .expect("journal");
+    journal
+        .append(&Step {
+            kind: StepKind::Edit,
+            generation: 1,
+            edits: insert(5, "!"),
+        })
+        .expect("append");
+    journal
+        .append(&Step {
+            kind: StepKind::Edit,
+            generation: 2,
+            edits: vec![Edit {
+                start: 0,
+                removed: "not what is there".into(),
+                inserted: String::new(),
+            }],
+        })
+        .expect("append");
+    drop(journal);
+
+    let (mut buffer, report) = Buffer::open(&path, &state).expect("opens");
+    assert_eq!((report.replayed, report.unreplayable), (1, 1));
+    assert_eq!(buffer.text().to_string(), "hello!\n");
+    let _ = buffer.edit(insert(0, "> ")).expect("edit");
+    drop(buffer);
+    let (buffer, report) = Buffer::open(&path, &state).expect("reopens");
+    assert_eq!(report.unreplayable, 0);
+    assert_eq!(buffer.text().to_string(), "> hello!\n");
 }

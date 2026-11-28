@@ -36,8 +36,9 @@ pub struct SnapshotId {
 /// What a hashline set did to a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HashlineResult {
-    /// Applied; the document moved to this snapshot.
-    Applied(SnapshotId),
+    /// Applied; the document moved to this snapshot through these edits
+    /// (none for an empty set, which is a no-op: the generation stays).
+    Applied(SnapshotId, Vec<Edit>),
     /// Stale or rejected; the document did not change.
     Refused(Outcome),
 }
@@ -121,9 +122,15 @@ impl Document {
     /// Applies a hashline edit set as one undoable step.
     pub fn apply_hashline(&mut self, ops: &[Op]) -> HashlineResult {
         match hashline::apply(&self.rope, ops) {
+            Outcome::Applied(applied) if applied.edits.is_empty() => {
+                // An empty set changes nothing (Hashline §8): no undo step,
+                // no new generation.
+                HashlineResult::Applied(self.snapshot_id(), Vec::new())
+            }
             Outcome::Applied(applied) => {
+                let edits = applied.edits.clone();
                 self.undo.push(applied.edits);
-                HashlineResult::Applied(self.advance(applied.rope))
+                HashlineResult::Applied(self.advance(applied.rope), edits)
             }
             refused => HashlineResult::Refused(refused),
         }

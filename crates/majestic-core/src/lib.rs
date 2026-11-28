@@ -9,6 +9,6 @@ pub mod buffer;
 pub mod ledger;
 pub mod state;
 
-pub use buffer::{Ack, Buffer, BufferError, OpenReport};
+pub use buffer::{Ack, Buffer, BufferError, OpenReport, SaveReport};
 pub use ledger::{IncidentKind, Ledger};
 pub use state::StateDir;

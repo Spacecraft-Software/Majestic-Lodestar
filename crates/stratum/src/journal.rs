@@ -286,8 +286,7 @@ impl Journal {
                 }
             }
             Stop::Corrupt => {
-                let moved_to = quarantine_name(path);
-                fs::rename(path, &moved_to).map_err(io)?;
+                let moved_to = set_aside(path)?;
                 Recovery::Quarantined {
                     moved_to,
                     stopped_at: scan.intact as u64,
@@ -310,6 +309,10 @@ impl Journal {
     /// the fresh journal, so it is not lost a second time. A journal whose
     /// base differs from `base` is set aside, never replayed.
     ///
+    /// This is [`Journal::recover`], [`Journal::set_aside_if_stale`] and
+    /// [`Journal::start`] in order; a caller that must log each repair
+    /// before the next step can fail calls them itself.
+    ///
     /// # Errors
     ///
     /// [`JournalError::Io`] when the journal cannot be read or written; the
@@ -320,37 +323,78 @@ impl Journal {
         file_path: &str,
     ) -> Result<(Self, Recovered), JournalError> {
         let mut recovered = Self::recover(path)?;
+        Self::set_aside_if_stale(path, &mut recovered, base)?;
+        let journal = Self::start(path, base, file_path, &recovered)?;
+        Ok((journal, recovered))
+    }
+
+    /// When the recovered journal was written against content other than
+    /// `base`, moves it aside (recording [`Recovery::BaseMismatch`]) and
+    /// clears its steps: they cannot apply.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError::Io`] if the move fails; `recovered` is unchanged.
+    pub fn set_aside_if_stale(
+        path: &Path,
+        recovered: &mut Recovered,
+        base: &[u8],
+    ) -> Result<(), JournalError> {
         let base_matches = recovered.header.as_ref().is_some_and(|h| {
             h.base_len == base.len() as u64 && h.base_hash == *blake3::hash(base).as_bytes()
         });
-        if recovered.header.is_some() && !base_matches {
-            if !matches!(recovered.recovery, Recovery::Quarantined { .. }) {
-                let moved_to = quarantine_name(path);
-                fs::rename(path, &moved_to).map_err(|source| JournalError::Io {
-                    path: path.to_owned(),
-                    source,
-                })?;
-                recovered.recovery = Recovery::BaseMismatch { moved_to };
-            }
-            recovered.steps.clear();
-            return Ok((Self::create(path, base, file_path)?, recovered));
+        if recovered.header.is_none() || base_matches {
+            return Ok(());
         }
+        if !matches!(recovered.recovery, Recovery::Quarantined { .. }) {
+            let moved_to = set_aside(path)?;
+            recovered.recovery = Recovery::BaseMismatch { moved_to };
+        }
+        recovered.steps.clear();
+        Ok(())
+    }
+
+    /// Starts appending after recovery: reopens an intact journal, or
+    /// creates a fresh one and re-records the recovered steps in it.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError::Io`] if the journal cannot be opened or written.
+    pub fn start(
+        path: &Path,
+        base: &[u8],
+        file_path: &str,
+        recovered: &Recovered,
+    ) -> Result<Self, JournalError> {
         let intact = recovered.header.is_some()
+            && path.exists()
             && matches!(
                 recovered.recovery,
                 Recovery::Clean | Recovery::TornTail { .. }
             );
-        let journal = if intact {
-            Self::reopen(path)?
-        } else {
-            let mut fresh = Self::create(path, base, file_path)?;
-            for step in &recovered.steps {
-                fresh.append(step)?;
-            }
-            fresh.sync_now()?;
-            fresh
-        };
-        Ok((journal, recovered))
+        if intact {
+            return Self::reopen(path);
+        }
+        Self::restart(path, base, file_path, &recovered.steps)
+    }
+
+    /// Creates a fresh journal for `base` holding exactly `steps`, synced.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError::Io`] if the journal cannot be written.
+    pub fn restart(
+        path: &Path,
+        base: &[u8],
+        file_path: &str,
+        steps: &[Step],
+    ) -> Result<Self, JournalError> {
+        let mut fresh = Self::create(path, base, file_path)?;
+        for step in steps {
+            fresh.append(step)?;
+        }
+        fresh.sync_now()?;
+        Ok(fresh)
     }
 
     /// Reopens an intact journal for appending (after [`Journal::recover`]
@@ -471,6 +515,20 @@ impl Syncer {
             source,
         })
     }
+}
+
+/// Moves a journal aside to its quarantine name and returns where it went.
+///
+/// # Errors
+///
+/// [`JournalError::Io`] if the rename fails.
+pub fn set_aside(path: &Path) -> Result<PathBuf, JournalError> {
+    let moved_to = quarantine_name(path);
+    fs::rename(path, &moved_to).map_err(|source| JournalError::Io {
+        path: path.to_owned(),
+        source,
+    })?;
+    Ok(moved_to)
 }
 
 /// The quarantine name for a corrupt journal: beside it, stamped with the
