@@ -41,6 +41,7 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 ]
 "MJ-STR-0013" = ["crates/stratum/tests/document_vectors.rs::every_snapshot_vector_replays"]
 "MJ-STR-0014" = ["crates/stratum/tests/document_vectors.rs::every_anchor_vector_replays"]
+"MJ-STR-0007" = ["crates/stratum/tests/journal.rs::an_appended_record_is_in_the_file_before_any_sync"]
 "MJ-STR-0002" = [
   "crates/stratum/tests/rope_props.rs::a_snapshot_is_a_cheap_independent_clone",
   "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",
