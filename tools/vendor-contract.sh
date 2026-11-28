@@ -12,6 +12,12 @@
 # commit to record in contract/VENDORED.md. POSIX sh (Standard §7.1).
 
 spec=${1:?usage: sh tools/vendor-contract.sh <spec-checkout>}
+# Resolve the checkout before changing directory, so a relative path names
+# what the caller meant.
+spec=$(cd "$spec" 2>/dev/null && pwd) || {
+    echo "[ERROR] vendor: $1 is not a directory" >&2
+    exit 2
+}
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 2
 cd "$root" || exit 2
 

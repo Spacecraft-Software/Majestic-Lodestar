@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+// Rust guideline compliant 2026-05-18
+
+//! Stratum — Majestic's text core (PRD #1 §5.3, §6.3).
+//!
+//! - [`rope`] — the copy-on-write rope: O(log n) edits and coordinate
+//!   conversion, O(1) snapshots.
+//! - [`lines`] — what a line is (Hashline v1.13.0 §3): a terminator ends a
+//!   line and never starts one. Every line number in the product comes from
+//!   here.
+//! - [`hashline`] — the agent edit primitive: tagged listings and atomic,
+//!   tag-verified edit sets.
+//!
+//! The crate is a reusable library (PRD #1 §6.2): it has no I/O of its own
+//! beyond the journal, no global state, and no `unsafe`.
+
+pub mod hashline;
+pub mod lines;
+pub mod rope;
+
+pub use rope::Rope;
