@@ -170,6 +170,34 @@ impl Corpus {
         })
     }
 
+    /// Compiles a validator for a reference into the corpus, such as
+    /// `adapter_command.v1.json#/$defs/response`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the reference does not resolve or does not compile.
+    pub fn validator_for(&self, reference: &str) -> Result<Validator, DatumError> {
+        let schema = serde_json::json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": format!("{SCHEMA_BASE}{reference}"),
+        });
+        let retriever = CorpusRetriever {
+            schemas: self.schemas.clone(),
+        };
+        let inner = jsonschema::options()
+            .should_validate_formats(true)
+            .with_retriever(retriever)
+            .build(&schema)
+            .map_err(|e| DatumError::Compile {
+                name: reference.to_owned(),
+                message: e.to_string(),
+            })?;
+        Ok(Validator {
+            name: reference.to_owned(),
+            inner,
+        })
+    }
+
     /// Every vector in a family directory (`vectors/<family>/*.json`), in
     /// file-name order.
     ///
