@@ -27,6 +27,31 @@ fn help_footer() -> String {
     )
 }
 
+/// The `mj schema --help` footer.
+fn schema_footer() -> String {
+    format!(
+        "EXAMPLES:
+  mj schema --json                the tool surface, Anthropic/MCP shape
+  mj schema --format openai       OpenAI function-calling wrappers
+  mj schema describe --json       one tool only
+
+{}",
+        ident::attribution()
+    )
+}
+
+/// The `mj describe --help` footer.
+fn describe_footer() -> String {
+    format!(
+        "EXAMPLES:
+  mj describe --json              the manifest as a {{metadata, data}} envelope
+  mj describe                     the manifest for a person
+
+{}",
+        ident::attribution()
+    )
+}
+
 /// The `--format` spellings the parser accepts: the CLI Standard's output
 /// formats plus the provider shapes `mj schema` takes.
 pub const FORMATS: [&str; 9] = [
@@ -114,11 +139,13 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Sub {
     /// JSON Schema Draft 2020-12 for the tool surface (Anthropic/MCP shape by default).
+    #[command(after_help = schema_footer(), after_long_help = schema_footer())]
     Schema {
         /// Emit one tool only, by its name (`mj_describe`) or command spelling (`describe`).
         #[arg(value_name = "NAME")]
         name: Option<String>,
     },
     /// The tool's own manifest: profile, output mode, capabilities.
+    #[command(after_help = describe_footer(), after_long_help = describe_footer())]
     Describe,
 }

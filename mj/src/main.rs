@@ -43,7 +43,7 @@ fn main() -> ProcessExit {
 /// Parses the command line, refusing a control character in any argument
 /// (PRD #1 §6.10 input hardening) and answering a usage error at exit 2.
 fn parse(argv: &[OsString], command: &str) -> Result<Cli, ProcessExit> {
-    let machine_hint = argv.iter().any(|a| a == "--json");
+    let machine_hint = machine_before_parse(argv);
     if let Some(bad) = argv
         .iter()
         .skip(1)
@@ -72,6 +72,43 @@ fn parse(argv: &[OsString], command: &str) -> Result<Cli, ProcessExit> {
     })
 }
 
+/// Which standard streams are terminals.
+fn ttys() -> Ttys {
+    Ttys {
+        stdin: io::stdin().is_terminal(),
+        stdout: io::stdout().is_terminal(),
+        stderr: io::stderr().is_terminal(),
+    }
+}
+
+/// Whether the cascade will choose machine mode, decided before the command
+/// line parses, so a usage error is reported in the same mode as any other
+/// failure: the environment and the terminals need no parse, and `--json`
+/// and `--format` are read straight from the arguments.
+fn machine_before_parse(argv: &[OsString]) -> bool {
+    let mut json = false;
+    let mut format = None;
+    let mut rest = argv
+        .iter()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned());
+    while let Some(arg) = rest.next() {
+        if arg == "--json" {
+            json = true;
+        } else if arg == "--format" {
+            format = rest.next();
+        } else if let Some(value) = arg.strip_prefix("--format=") {
+            format = Some(value.to_owned());
+        }
+    }
+    let flags = FlagInputs {
+        format: format.as_deref().and_then(|f| Requested::parse(f).ok()),
+        json,
+        ..FlagInputs::default()
+    };
+    OutputMode::detect(&flags, |k: &str| std::env::var_os(k), ttys()).is_machine()
+}
+
 /// Resolves the output mode once, and refuses the formats this build does
 /// not provide.
 fn resolve(cli: &Cli, command: &str) -> Result<OutputMode, ProcessExit> {
@@ -89,23 +126,23 @@ fn resolve(cli: &Cli, command: &str) -> Result<OutputMode, ProcessExit> {
         verbose: cli.verbose,
         quiet: cli.quiet,
     };
-    let ttys = Ttys {
-        stdin: io::stdin().is_terminal(),
-        stdout: io::stdout().is_terminal(),
-        stderr: io::stderr().is_terminal(),
-    };
+    let ttys = ttys();
     let mode = OutputMode::detect(&flags, |k: &str| std::env::var_os(k), ttys);
     if let Some(reason) = mode.explore_fallback {
-        diagnose(
-            &mode,
-            command,
-            &Diagnostic::new(
-                Severity::Warn,
-                "TUI_FALLBACK",
-                format!("--format explore is unavailable ({reason}); falling back to json"),
-            )
-            .hint("mj describe --json"),
-        );
+        // The fallback switches stdout to json, but the warning belongs to
+        // whoever asked: a person at a terminal reads the tagged `[WARN]`
+        // line; an agent, CI, or a redirected stderr reads the machine line.
+        let machine = mode.profile.is_switching() || !ttys.stderr;
+        let diagnostic = Diagnostic::new(
+            Severity::Warn,
+            "TUI_FALLBACK",
+            format!("--format explore is unavailable ({reason}); falling back to json"),
+        )
+        .hint("mj describe --json");
+        if diagnostic.passes(mode.floor) {
+            let text = diagnostic.render(machine, command, &envelope::now());
+            let _ = io::stderr().write_all(text.as_bytes());
+        }
     }
     if let Some(requested) = mode.unavailable {
         let error = CliError {
@@ -214,6 +251,7 @@ fn emit(
     data: Value,
     human: impl FnOnce() -> String,
 ) -> ProcessExit {
+    let metadata_command = metadata.command.clone();
     let data = envelope::project_fields(data, &cli.fields);
     let text = match mode.format {
         majestic_cli::mode::Format::Human => human(),
@@ -224,10 +262,25 @@ fn emit(
         }
         .render(mode.pretty),
     };
-    match io::stdout().write_all(text.as_bytes()) {
+    match io::stdout()
+        .write_all(text.as_bytes())
+        .and_then(|()| io::stdout().flush())
+    {
         Ok(()) => ProcessExit::SUCCESS,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ProcessExit::SUCCESS,
-        Err(_) => ProcessExit::from(ExitCode::Failure.code()),
+        Err(e) => {
+            let error = CliError {
+                class: FailureClass::F3,
+                code: "mj.io".to_owned(),
+                message: format!("the result could not be written to stdout: {e}"),
+                hint: Some("mj --version --json".to_owned()),
+                recoverable: true,
+                exit: ExitCode::Failure,
+                capability: None,
+                resource: None,
+            };
+            fail(&error, mode.is_machine(), &metadata_command)
+        }
     }
 }
 
@@ -245,13 +298,6 @@ fn fail(error: &CliError, machine: bool, command: &str) -> ProcessExit {
     };
     let _ = io::stderr().write_all(text.as_bytes());
     ProcessExit::from(error.exit.code())
-}
-
-fn diagnose(mode: &OutputMode, command: &str, diagnostic: &Diagnostic) {
-    if diagnostic.passes(mode.floor) {
-        let text = diagnostic.render(mode.is_machine(), command, &envelope::now());
-        let _ = io::stderr().write_all(text.as_bytes());
-    }
 }
 
 fn human_describe(data: &Value) -> String {

@@ -312,3 +312,111 @@ fn the_identity_literals_live_only_in_ident() {
         );
     }
 }
+
+/// Review of #5, finding 1: a parse-time usage error follows the same
+/// cascade as every other failure — an agent, CI, or a machine `--format`
+/// gets the structured error object, not just a literal `--json`.
+#[test]
+fn a_usage_error_follows_the_cascade() {
+    for (args, env) in [
+        (&["describe", "-q", "-v"][..], &[("AI_AGENT", "a")][..]),
+        (&["describe", "-q", "-v"][..], &[("CI", "true")][..]),
+        (&["--format", "jsonl", "describe", "-q", "-v"][..], &[][..]),
+        (
+            &["describe", "--fields", "a\u{1b}b"][..],
+            &[("AI_AGENT", "a")][..],
+        ),
+    ] {
+        let out = mj(args, env, "");
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        let err: Value = serde_json::from_slice(&out.stderr).expect("a JSON error object");
+        assert_eq!(err["error"]["code"], "mj.usage", "{args:?}");
+    }
+}
+
+/// Review of #5, finding 2: a failed write to stdout is reported, not
+/// swallowed.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_stdout_write_failure_reports_the_error_object() {
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full");
+    let out = Command::new(MJ)
+        .args(["--version", "--json"])
+        .env_clear()
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .output()
+        .expect("runs");
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).expect("a JSON error object");
+    assert_eq!(err["error"]["code"], "mj.io");
+}
+
+/// Review of #5, finding 3: every sub-command's `--help` carries the
+/// examples and the attribution.
+#[test]
+fn sub_command_help_carries_examples_and_attribution() {
+    for sub in ["schema", "describe"] {
+        let help = String::from_utf8(mj(&[sub, "--help"], &[], "").stdout).expect("utf-8");
+        assert!(help.contains("EXAMPLES:"), "{sub}");
+        assert!(help.contains("--json"), "{sub}");
+        assert!(help.contains("Maintained by Mohamed Hammad"), "{sub}");
+        assert!(
+            help.contains("https://Majestic.SpacecraftSoftware.org/"),
+            "{sub}"
+        );
+    }
+}
+
+/// Review of #5, findings 4 and 6: a line that is not UTF-8 is answered
+/// and the session goes on; a request outside the frozen shape is
+/// malformed, while a contract verb this build lacks is unsupported.
+#[test]
+fn the_headless_surface_holds_requests_to_the_frozen_shape() {
+    let mut input = b"{\"command\":\"hello\"}\xff\n".to_vec();
+    input.extend_from_slice(
+        br#"{"id":1,"command":"version"}
+{"command":"hello","params":"not an object"}
+{"command":"hello","bogus":1}
+{"id":1.5,"command":"hello"}
+{"command":"not.a.verb"}
+{"command":"buffer.open","params":{}}
+"#,
+    );
+    let mut child = Command::new(MJ)
+        .arg("--headless")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(&input)
+        .expect("writes");
+    let out = child.wait_with_output().expect("finishes");
+    assert!(out.status.success());
+    let replies = lines(&out);
+    let codes: Vec<String> = replies
+        .iter()
+        .map(|r| r["error"]["code"].as_str().unwrap_or("ok").to_owned())
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            "adapter.request.malformed",
+            "ok",
+            "adapter.request.malformed",
+            "adapter.request.malformed",
+            "adapter.request.malformed",
+            "adapter.request.malformed",
+            "adapter.command.unsupported",
+        ]
+    );
+    assert_eq!(replies[1]["id"], 1);
+}
