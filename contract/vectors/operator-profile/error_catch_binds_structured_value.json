@@ -1,0 +1,28 @@
+{
+  "name": "error_catch_binds_structured_value",
+  "description": "The caught error is a RECORD, not a string — a catch that binds a message string accepts a different language. Only the fields the profile fixes are asserted (msg, code, class and recoverable at top level; error_caught_record_shape pins the other three); an implementation may carry further fields only when their values are data_plane.v1 kinds, never the substrate's raw or debug.",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "cell_path"
+  ],
+  "source": "try { error make {msg: \"boom\"} } catch {|e| {kind: ($e.msg | $in), ok: ($e.msg == \"boom\")} }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\"} } catch {|e| {kind: ($e.msg | $in), ok: ($e.msg == \"boom\")} }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "kind": {
+          "kind": "string",
+          "value": "boom"
+        },
+        "ok": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

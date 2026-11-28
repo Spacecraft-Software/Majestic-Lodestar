@@ -1,0 +1,17 @@
+{
+  "name": "excluded_overlay_hide",
+  "description": "overlay hide is a named withheld keyword of the Overlay* family and carries its own negative vector (rulings Q5, Q10): an exclusion asserted for one spelling and not its siblings is an exclusion with a hole in it. It is refused at parse because the profile withholds the whole family as contract, not because this spelling reads a file.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "overlay hide scratch",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the Overlay* family is withheld from the registered command set",
+    "excluded_construct": "overlay hide"
+  }
+}

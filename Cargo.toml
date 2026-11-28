@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/datum",
+]
+
+[workspace.package]
+# Pre-M0. The ladder (PRD #1 §8): M0 -> 0.1.0, M1 -> 0.2.0, M2 -> 0.3.0,
+# M3 -> 0.4.0, M4 -> 1.0.0.
+version = "0.0.1"
+edition = "2024"
+# MSRV, CI-enforced (PRD #1 §6.1). The development toolchain is pinned
+# separately in rust-toolchain.toml.
+rust-version = "1.90"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Spacecraft-Software/Majestic-Lodestar"
+homepage = "https://Majestic.SpacecraftSoftware.org/"
+authors = ["Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>"]
+
+[workspace.dependencies]
+datum = { path = "crates/datum" }
+# Machine mode and the contract corpus: serde shapes, serde_json is the wire.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Structured errors on library paths (M-PANIC-IS-STOP).
+thiserror = "2"
+# JSON Schema Draft 2020-12 validation of the vendored contract corpus.
+# Test-only (the datum crate is never linked into mj). Default features
+# pull an HTTP client and TLS for remote $refs; the corpus resolves every
+# $ref locally, so they stay off.
+jsonschema = { version = "=0.61.2", default-features = false }
+
+[workspace.lints.rust]
+# PRD #1 §6.1: no unsafe code anywhere. An exception would be a documented,
+# reviewed, narrowly scoped module; none exists, so the lint is forbid.
+unsafe_code = "forbid"
+missing_docs = "warn"
+ambiguous_negative_literals = "warn"
+missing_debug_implementations = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+
+[workspace.lints.clippy]
+cargo = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+# No unwrap/expect/panic on fallible production paths (tests exempt through
+# clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+allow_attributes_without_reason = "warn"
+assertions_on_result_states = "warn"
+clone_on_ref_ptr = "warn"
+deref_by_slicing = "warn"
+empty_drop = "warn"
+if_then_some_else_none = "warn"
+map_err_ignore = "warn"
+redundant_type_annotations = "warn"
+semicolon_outside_block = "warn"
+unused_result_ok = "warn"
+# The workspace crates are unpublished; crates.io metadata lints do not apply.
+cargo_common_metadata = "allow"
+
+# Release profile (Standard §3.2.1). Applied: fat LTO, one codegen unit,
+# symbols stripped (the §7 binary-size budget). Not applied here:
+# -C target-cpu=native, which would make a published binary unportable; a
+# local build may add it through RUSTFLAGS. panic stays "unwind" until the
+# journal kill-tests are measured under "abort".
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"

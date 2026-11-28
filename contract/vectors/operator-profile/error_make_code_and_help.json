@@ -1,0 +1,19 @@
+{
+  "name": "error_make_code_and_help",
+  "description": "error make admits the optional code and help keys beside msg, and the caught record carries the user's code at top level (Rulings Q69, Q70).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "cell_path"
+  ],
+  "source": "try { error make {msg: \"boom\", code: \"app.boom\", help: \"retry later\"} } catch {|e| $e.code }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\", code: \"app.boom\", help: \"retry later\"} } catch {|e| $e.code }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "app.boom"
+    }
+  }
+}

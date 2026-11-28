@@ -1,0 +1,11 @@
+{
+  "name": "empty_file_gets_output",
+  "description": "An empty file written by a BEGIN-only program: the rewrite compiles to the line-0 insert (Hashline v1.13.0 §3), and every line written into an empty buffer ends with LF, so the file ends with a newline and the endings match the output.",
+  "input": "",
+  "program": "BEGIN { print \"x\" }",
+  "expect": {
+    "text": "x\n",
+    "changed": true,
+    "endings_differ": false
+  }
+}

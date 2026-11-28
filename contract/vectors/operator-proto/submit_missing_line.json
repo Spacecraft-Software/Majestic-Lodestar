@@ -1,0 +1,26 @@
+{
+  "name": "submit_missing_line",
+  "description": "op.submit without its line.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open"
+  ],
+  "frame": {
+    "id": 14,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-2",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.params.invalid",
+      "closes": false,
+      "schema_invalid": true
+    }
+  }
+}

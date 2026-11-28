@@ -1,0 +1,17 @@
+{
+  "name": "def_completer_withheld",
+  "description": "An `@completer` suffix on a parameter type is refused at parse (ruling Q58): a completer is interactive-shell machinery, not language.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def g [] { [\"a\"] }\ndef f [x: string@g] { $x }\nf \"a\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "an @completer suffix on a parameter type is not in operator.profile.v1",
+    "excluded_construct": "@completer"
+  }
+}

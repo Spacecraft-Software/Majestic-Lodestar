@@ -1,0 +1,16 @@
+{
+  "name": "frame_nesting_too_deep",
+  "description": "A frame nested 130 levels deep.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "{\"id\":1,\"command\":\"op.cancel\",\"params\":{\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}\n",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    },
+    "note": "A frame nests at most 127 levels; 128 or more is refused, so every concept's decoder fails at the same depth instead of at its own recursion limit."
+  }
+}

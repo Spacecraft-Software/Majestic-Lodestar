@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/adapter_command.v1.json",
+  "title": "adapter_command.v1",
+  "description": "The headless command surface — the Touchstone adapter contract and the `mj --headless` API (Majestic-Headless-Surface §4/§6; S-CONF-2 / S-TOOL-1). One of the six M0.0 frozen-gate load-bearing schemas. The top-level object is a command request; per-verb request/response payloads are in $defs. Transport: line-delimited JSON over stdio (or a mode-0700 Unix-domain socket; no TCP). Stability: Stable.",
+  "$comment": "OUTER ENVELOPE (pinned at Contract-Schemas v1.25.0; PRD #1 v1.53.0): a request is {id?, command, params}, where `id` (integer or string) correlates the response and is echoed back, and `params` is the one request-payload key (never `args`); a success response is {id?, metadata?, data} and a failure {id?, error: error_envelope.v1} — $defs.response and $defs.error_response. The same wrapper is the frame shape of operator.proto.v1 (§5.27), which adds its own event frame. The per-verb payload $defs below ARE pinned from Headless §4 / Conformance §4. Verbs marked CONFORMANCE are the Touchstone adapter '‡' subset every concept must implement; others are product-only. Drift recorded, not silently admitted: the reference SDK clients under sdk/ send `args` and read `result`; they are owed a fix to `params`/`data` (Contract-Schemas v1.25.0 revision row).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command"],
+  "properties": {
+    "id": {
+      "type": ["integer", "string"],
+      "description": "Optional (additive, v1.25.0). Correlates the response with this request; the responder echoes it. Unique among the sender's in-flight requests."
+    },
+    "command": { "$ref": "#/$defs/command_verb" },
+    "params": {
+      "type": "object",
+      "description": "The verb-specific request payload (see $defs.requests). Empty {} for verbs that take none.",
+      "$comment": "Not constrained per-verb at the top level to avoid over-freezing ahead of the final envelope shape; the per-verb request shapes are documented in $defs.requests."
+    }
+  },
+  "$defs": {
+    "response": {
+      "description": "A success response (additive, v1.25.0): the CLI Standard {metadata, data} envelope, the request's id echoed when it carried one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data"],
+      "properties": { "id": { "type": ["integer", "string"] }, "metadata": { "type": "object" }, "data": {} }
+    },
+    "error_response": {
+      "description": "A failure response (additive, v1.25.0): the error_envelope.v1 object under `error`, the request's id echoed when it carried one (null when none could be read).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": { "id": { "type": ["integer", "string", "null"] }, "error": { "$ref": "error_envelope.v1.json" } }
+    },
+    "command_verb": {
+      "type": "string",
+      "description": "The command vocabulary. CONFORMANCE-subset verbs (Touchstone '‡') must be implemented by every concept.",
+      "enum": [
+        "hello", "capabilities", "version", "shutdown",
+        "buffer.open", "buffer.text", "buffer.list", "buffer.save",
+        "edit.apply", "buffer.snapshot", "undo", "redo", "batch.apply",
+        "anchor.create", "anchor.resolve",
+        "hashline.tag", "hashline.resolve", "hashline.apply",
+        "search.find", "scene.read", "render.frame", "query.diagnostics",
+        "seraph.request", "seraph.request_batch", "seraph.records", "seraph.killswitch",
+        "audit.verify", "fault.inject", "budget.inject", "recover.status", "bench.run",
+        "agent.invoke", "agent.cancel", "agent.patch", "event.subscribe", "agent.run", "agent.artifacts",
+        "provider.list", "provider.request",
+        "audit.query",
+        "session.list", "session.get", "session.resume", "session.fork", "session.export", "session.delete",
+        "trajectory.read", "context.state", "compact.now", "memory.list",
+        "checkpoint.list", "checkpoint.rewind", "recipe.run",
+        "help.lookup", "help.search", "help.describe",
+        "approval.list", "approval.get", "approval.answer",
+        "run.start", "run.get", "run.pause", "run.resume", "run.cancel", "run.terminate",
+        "run.events", "run.output",
+        "revision.propose", "revision.validate", "revision.activate", "revision.retain",
+        "shell.dispatch", "shell.config", "shell.exec"
+      ],
+      "$comment": "DRIFT RECONCILIATION (Contract-Schemas v1.23.0): seventeen verbs specified in Headless-Surface §4 since v1.17.0/v1.19.0 were missing from this enum (audit.query; session.list/get/resume/fork/export/delete; trajectory.read; context.state; compact.now; memory.list; checkpoint.list/rewind; recipe.run; help.lookup/search/describe) and are added here — §6 of Contract-Schemas requires the PRD and the schema to stay in lockstep. Conversely `budget.inject` and `bench.run` are NOT Headless-Surface §4 verbs: their prose home is Majestic-Conformance-Harness.texi §4 (the Touchstone adapter contract), which this schema is the union with. They are retained and recorded here rather than silently carried. APPROVAL + OPERATOR (v1.23.0, PRD #1 §5.2.8 / ADR-029 / ADR-030): approval.list/get/answer drive the already-drivable approval channel (seraph.approval.v1); run.*/revision.* are the Operator supervised-run group. None of the new verbs is in the Touchstone '‡' conformance subset — shipping a first-party shell engine is [C1]/MAY for concepts #2–#13b. SHELL VERBS (v1.23.0): shell.dispatch/shell.config/shell.exec are NOT Headless-Surface §4 verbs either — their prose home is Majestic-Conformance-Harness.texi §4's Operator/shell adapter group, exactly the budget.inject/bench.run category, and they are carried here because this schema is the union with §4. They let the harness observe register dispatch without causing an effect: shell.dispatch resolves a line and reports the register it resolved to while running nothing, shell.config selects the engine, and shell.exec is the only one of the three that can produce an effect — and only against a granted, unconsumed, unexpired approval that re-validates at dispatch. Approval state and supervised runs are NOT duplicated here: they stay on approval.list/get/answer and run.*/revision.*, so Operator mints no parallel gate. None of the three is in the '‡' subset; an adapter declaring shell.engine:\"none\" answers all three with {rejected, reason:\"shell.declined\"}, and one declaring shell.engine:\"external\" answers shell.dispatch/shell.exec with {rejected, reason:\"shell.external\"} while still answering shell.config."
+    },
+    "requests": {
+      "description": "Per-verb request payloads pinned by Headless §4 / Conformance §4 (the wrapper carries these as `params`).",
+      "$comment": "hello: {} -> the `declared` block; its shell{…} sub-block additionally declares FOUR fields whose prose home is Majestic-Conformance-Harness.texi §4 (the same Touchstone-only category as budget.inject/bench.run above, carried here because this schema is the union with §4): `link:'out-of-process'|'in-process'|'n/a'` — how the editor reaches the engine ('out-of-process' is the shipped default: an Operator session over the existing 0700 socket; 'in-process' is the off-by-default embed; 'n/a' is engine:'external'|'none'), declared rather than probed because family D and family E scale to it; `profile_versions[]` — the operator.profile versions this shell accepts (ADR-032 clause 6; every concept MUST accept the current cut version and its predecessor, N and N-1); `posix_passthrough:bool` and `login_bootstrap:bool` — the two login-shell commitments, where a concept declaring false reports those rows declared-not-applicable and must not be described anywhere as usable as a login shell. NAMING: `link` is TOPOLOGY and `mode` (on the shell.config response) is TRANSPORT — they are two angles on one shape, never two spellings of one value, which is why the default declares link:'out-of-process' and answers mode:'socket'. version: {}. shutdown: {}. capabilities: {} (returns the introspectable command schema for LLM function-calling / MCP). buffer.open: {path?, content?} (exactly one). buffer.text: {buffer_id}. buffer.save: {path}. edit.apply: {buffer_id, ops[], atomic_set?:bool, dry_run?:bool} where ops[] are hashline.v1 ops (dry_run: full resolution + tag verification + diff, no mutation/journal/undo/approval, no durability implied — Headless-Surface §4, additive v1.21.0). buffer.snapshot: {buffer_id}. undo/redo: {buffer_id}. batch.apply: {edit_sets[], dry_run?:bool}. anchor.create: {buffer_id, pos, bias:'before'|'after'}. anchor.resolve: {anchor_id}. hashline.tag: {buffer_id, line}. hashline.resolve: {buffer_id, ref}. search.find: {pattern, regex?, multiline?:bool, buffer_id?|paths?, max?} (multiline: pattern evaluates over the addressed text as a whole on one snapshot; each match additionally carries its byte-granular extent {start:{ref,byte}, end:{ref,byte}} — the structural-command wire form, additive v1.21.0). scene.read: {}. render.frame: {renderer:'penumbra'|'nova', level:0..5}. seraph.request: {capability, args}. seraph.request_batch: {requests:[{capability,args}], client_turn_id?}. seraph.records: {}. seraph.killswitch: {}. audit.verify: {}. fault.inject: {class:F0..F6, target?} (fenced behind --conformance; production refuses with an error_envelope). budget.inject: {kind:'gc-pause'|'stm-retry'|'mem-pressure'|'codec-latency', magnitude?}. recover.status: {}. bench.run: {workload_id, fixture, runs}. agent.invoke: {workflow} (murmuration.workflow.v1). agent.cancel/run/artifacts: {run_id}. agent.patch: {run_id, patch} (murmuration.workflow.patch.v1). event.subscribe: {run_id} (streams murmuration.step-result.v1). provider.list: {}. provider.request: {provider_id, prompt, options}. shell.dispatch: {line, trace?:bool}. shell.config: {engine:'operator'|<command-reference>} — an open command reference, not an enumeration, so a runnable command the spec never named is not rejected for being off a list. shell.exec: {line, approval_id?}."
+    },
+    "responses": {
+      "description": "Per-verb response payloads. Cross-schema references below; agent.*/provider.* and render.frame payloads reference schemas deferred past M0.0 (murmuration.*, logical_frame.v1) and stay opaque until those land.",
+      "$comment": "buffer.snapshot/edit.apply/undo/redo -> snapshot_id.v1 (the {snapshot} field). seraph.request -> {decision: seraph.decision.v1}. seraph.request_batch -> {decisions: seraph.decision.v1[], batch_failed:bool}. seraph.records -> {records: seraph.decision.v1[]}. audit.verify -> {ok, head_hash, count} (walks the seraph.decision.v1 chain anchor->head via the signed seraph.anchor.v1) or the first gap. seraph.killswitch -> {ok, latency_ms} (<=100 ms). hashline.tag -> {ref:'LINE:TAG'}. hashline.resolve -> {anchor_id, pos} | {stale}. fault.inject -> {injected}; on refusal an error_envelope.v1 with a failure_class.v1 class. recover.status -> {state, lost_keystrokes, journal_window_ms}. Any error response is an error_envelope.v1. shell.dispatch -> {register:'bare'|'internal'|'ai', route, provider_contacted:bool, executed:bool} (resolution only — executed is false by construction). shell.config -> {ok, mode:'socket'|'in-process'|'pty-child', ai_register:'live'|'inert', profile_version?} | {rejected, reason} (v1.24.0: 'socket' added and it is the DEFAULT for engine:'operator' — mjsh is the primary artifact and `mj` reaches it OUT-OF-PROCESS over the existing 0700 Unix socket with a STRUCTURED protocol, not a PTY, so typed values survive and there is no VT round-trip; 'in-process' remains representable but is the feature-gated-OFF-by-default embed and only at default-features = false; 'pty-child' remains the external-shell shape. This is the C3a/C3b RMS shape the portfolio already proves — the gate MOVED, it did not loosen: §14.4 holds. 'socket' is the transport spelling and is the ONLY spelling of this value: the topology word 'out-of-process' belongs to declared.shell.link, not to mode, since a 'pty-child' is out-of-process too and would not partition this enum. The optional `profile_version?` reports the operator.profile version the selected engine is answering at; it is absent for engine postures that declare none. Both are additive — no existing value removed or redefined. Prose home: Majestic-Conformance-Harness.texi §4; §6 of Contract-Schemas keeps this schema and that prose in lockstep). shell.exec -> {ok, blocks[]} | {awaiting_human_decision, request_id} | {rejected, reason}.",
+      "$ref": "#/$defs/cross_schema_refs"
+    },
+    "cross_schema_refs": {
+      "description": "Pins the schemas the response payloads embed (so this surface stays self-consistent with the rest of the contract).",
+      "type": "object",
+      "properties": {
+        "snapshot": { "$ref": "snapshot_id.v1.json" },
+        "decision": { "$ref": "seraph.decision.v1.json" },
+        "anchor": { "$ref": "seraph.anchor.v1.json" },
+        "error": { "$ref": "error_envelope.v1.json" },
+        "fault_class": { "$ref": "failure_class.v1.json" },
+        "capability": { "$ref": "capability.v1.json" },
+        "ops": { "$ref": "hashline.v1.json#/$defs/edit_set" }
+      }
+    }
+  }
+}

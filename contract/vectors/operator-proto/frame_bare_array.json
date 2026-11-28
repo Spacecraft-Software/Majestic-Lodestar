@@ -1,0 +1,15 @@
+{
+  "name": "frame_bare_array",
+  "description": "Valid JSON that is not an object.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "[1,2,3]\n",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

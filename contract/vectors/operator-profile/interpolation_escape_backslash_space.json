@@ -1,0 +1,18 @@
+{
+  "name": "interpolation_escape_backslash_space",
+  "description": "`\\ ` (a backslash and a space) is an escape for U+0020 SPACE, honoured in `$\"...\"` and plain `\"...\"` strings and never in `$'...'` (ruling U1, upstream #19010). It lands with the pin advance to nu 0.117.0: at 0.115.1 the escape was refused at parse with operator.profile.interpolation.escape_unknown.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation"
+  ],
+  "source": "$\"a\\ b\"",
+  "expected_parse": {
+    "canonical": "$\"a\\ b\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "a b"
+    }
+  }
+}

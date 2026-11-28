@@ -1,0 +1,28 @@
+{
+  "name": "event_ai_relay_refused",
+  "description": "An ai-register line reached the engine.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "frame": {
+    "event": "op.block.finished",
+    "session_id": "s1",
+    "seq": 4,
+    "data": {
+      "block_id": "b3",
+      "status": "refused",
+      "error": {
+        "class": "F1",
+        "code": "sh.daemon.unavailable",
+        "message": "the AI register needs the Majestic daemon; none is reachable",
+        "recoverable": true,
+        "hint": "mj --daemon"
+      },
+      "decisions": []
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "The host declared relay:false, so an ai-route line finishes refused with sh.daemon.unavailable — inert and loud."
+  }
+}

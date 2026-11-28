@@ -1,0 +1,27 @@
+{
+  "name": "composite_record",
+  "description": "The record literal, including a quoted key. A record is an ORDERED mapping in this profile: the canonical form preserves source key order, so two implementations that disagree on ordering disagree observably.",
+  "profile_version": "v1",
+  "coverage": [
+    "values"
+  ],
+  "source": "{a: 1, \"b c\": \"two\"}",
+  "expected_parse": {
+    "canonical": "{a: 1, \"b c\": \"two\"}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "int",
+          "value": 1
+        },
+        "b c": {
+          "kind": "string",
+          "value": "two"
+        }
+      }
+    }
+  }
+}

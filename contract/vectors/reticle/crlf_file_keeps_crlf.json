@@ -1,0 +1,11 @@
+{
+  "name": "crlf_file_keeps_crlf",
+  "description": "A changed line in a CRLF file keeps CRLF: the CR before each LF belongs to the terminator, not to the content.",
+  "input": "a\r\nb\r\n",
+  "program": "{ sub(/a/, \"x\"); print }",
+  "expect": {
+    "text": "x\r\nb\r\n",
+    "changed": true,
+    "endings_differ": false
+  }
+}

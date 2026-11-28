@@ -1,0 +1,20 @@
+{
+  "name": "def_flag_and_short_flag",
+  "description": "Flag and short-flag parameters, with the flag's presence reaching the body as a bool. Also pins that a flag may be spelled either way at the call site.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "control_flow",
+    "interpolation"
+  ],
+  "source": "def greet [name: string, --loud (-l)]: nothing -> string { if $loud { $\"HI ($name)\" } else { $\"hi ($name)\" } }\ngreet \"mj\" -l",
+  "expected_parse": {
+    "canonical": "def greet [name: string, --loud (-l)]: nothing -> string { if $loud { $\"HI ($name)\" } else { $\"hi ($name)\" } }\ngreet \"mj\" -l"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "HI mj"
+    }
+  }
+}

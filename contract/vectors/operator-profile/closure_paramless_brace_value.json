@@ -1,0 +1,23 @@
+{
+  "name": "closure_paramless_brace_value",
+  "description": "A parameter-less brace body `{ BODY }` in a value position is a zero-parameter closure, and its canonical form is `{|| BODY }` (ruling Q40). The value is the closure, not the body's result 1. A closure is not a data_plane.v1 kind, so it rides under the `custom` escape hatch and the gap is recorded (closure_parameter_binding).",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "bindings",
+    "data_plane_boundary"
+  ],
+  "source": "let b = { 1 }\n$b",
+  "expected_parse": {
+    "canonical": "let b = {|| 1 }\n$b"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "custom",
+      "value": {
+        "custom_kind": "closure",
+        "params": []
+      }
+    }
+  }
+}

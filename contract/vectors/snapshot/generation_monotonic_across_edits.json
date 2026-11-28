@@ -1,0 +1,15 @@
+{
+  "name": "generation_monotonic_across_edits",
+  "description": "snapshot_id.v1 generation monotonicity (Touchstone §7 parity gate): every applied edit increments the buffer's generation by exactly one; generations are strictly increasing and never reused.",
+  "buffer": "one\ntwo\nthree",
+  "initial": { "buffer_id": "generation_monotonic_across_edits", "generation": 0, "ts": "2026-07-11T00:00:00Z" },
+  "events": [
+    { "op": "edit", "start": 0, "removed": "one", "inserted": "ONE" },
+    { "op": "edit", "start": 4, "removed": "two", "inserted": "TWO" },
+    { "op": "edit", "start": 8, "removed": "three", "inserted": "THREE" }
+  ],
+  "expect": {
+    "generations": [1, 2, 3],
+    "text": "ONE\nTWO\nTHREE"
+  }
+}

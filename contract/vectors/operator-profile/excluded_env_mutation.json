@@ -1,0 +1,17 @@
+{
+  "name": "excluded_env_mutation",
+  "description": "Environment mutation is a process-state effect, not a language construct — and an ambient-authority one, which is ADR-019's surviving third objection. operator.profile.v1 gives it no brokered form: capability.v1 has no environment-write verb.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "$env.PATH = \"/tmp\"",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "environment mutation is an effect sink with no brokered form in operator.profile.v1",
+    "excluded_construct": "$env assignment"
+  }
+}

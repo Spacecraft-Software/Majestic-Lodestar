@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/murmuration.workflow.patch.v1.json",
+  "title": "murmuration.workflow.patch.v1",
+  "description": "Versioned mid-run plan steering (Murmuration Ext PRD §5). A stale patch (expected_revision ≠ the run's current revision) is rejected exactly as a stale scene.command.v1 is — the approved plan never mutates without a new, hashed, user-approved revision. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "expected_revision",
+    "approval_hash",
+    "new_workflow_hash"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "expected_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Must equal the run's current revision or the patch is rejected."
+    },
+    "add_nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "murmuration.workflow.v1.json#/$defs/node"
+      }
+    },
+    "add_edges": {
+      "type": "array",
+      "items": {
+        "$ref": "murmuration.workflow.v1.json#/$defs/edge"
+      }
+    },
+    "remove_node_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "approval_hash": {
+      "type": "string",
+      "description": "The user approval this revision rode."
+    },
+    "new_workflow_hash": {
+      "type": "string",
+      "description": "BLAKE3 of the workflow artifact after the patch."
+    }
+  }
+}

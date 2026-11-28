@@ -1,0 +1,24 @@
+{
+  "name": "blank_last_line_is_a_real_line",
+  "description": "Listing (v1.13.0): \"a\\n\\n\" has a real empty second line, listed with the tag of zero bytes and an empty content after the two-space separator; deleting it leaves \"a\\n\". Pins the difference between a blank last line and a final terminator.",
+  "buffer": "a\n\n",
+  "snapshot": {
+    "buffer_id": "blank_last_line_is_a_real_line",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:17762fddd969  a",
+    "2:af1349b9f5f9  "
+  ],
+  "edit_set": [
+    {
+      "op": "delete",
+      "ref": "2:af1349b9f5f9"
+    }
+  ],
+  "expect": {
+    "result": "applied",
+    "text": "a\n"
+  }
+}

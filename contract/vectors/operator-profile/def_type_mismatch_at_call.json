@@ -1,0 +1,19 @@
+{
+  "name": "def_type_mismatch_at_call",
+  "description": "A type mismatch detectable only at call -- the argument's static type is any because it is bound from an unannotated parameter -- carries the def type-mismatch code at stage evaluate (ruling Q55), not a generic evaluation error. The program parses, so expected_parse is non-null.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "error_handling"
+  ],
+  "source": "def g [x: int] { $x }\ndef f [y] { g $y }\nf \"s\"",
+  "expected_parse": {
+    "canonical": "def g [x: int] { $x }\ndef f [y] { g $y }\nf \"s\""
+  },
+  "expected_error": {
+    "code": "operator.profile.def.type_mismatch",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "argument 1 is a string; the signature declares int"
+  }
+}

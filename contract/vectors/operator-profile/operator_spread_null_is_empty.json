@@ -1,0 +1,38 @@
+{
+  "name": "operator_spread_null_is_empty",
+  "description": "A null spread operand spreads nothing (Q83), in a list literal and in a record literal alike.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "values"
+  ],
+  "source": "let n = null\n{xs: [1, ...$n], r: {a: 1, ...$n}}",
+  "expected_parse": {
+    "canonical": "let n = null\n{xs: [1, ...$n], r: {a: 1, ...$n}}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "xs": {
+          "kind": "list",
+          "value": [
+            {
+              "kind": "int",
+              "value": 1
+            }
+          ]
+        },
+        "r": {
+          "kind": "record",
+          "value": {
+            "a": {
+              "kind": "int",
+              "value": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "excluded_http_sink",
+  "description": "http is a network sink. Its absence at compile time IS the membrane — there is no runtime flag to re-enable.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "http get https://example.org",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "http is an effect sink; egress reaches the network only as a brokered cap:network.http request",
+    "excluded_construct": "http"
+  }
+}

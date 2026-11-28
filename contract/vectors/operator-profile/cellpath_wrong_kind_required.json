@@ -1,0 +1,19 @@
+{
+  "name": "cellpath_wrong_kind_required",
+  "description": "A member step on a scalar is a wrong-container-kind step: it raises operator.profile.cell_path.miss with reason wrong_kind, class F0 (ruling Q32).",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path",
+    "error_handling"
+  ],
+  "source": "let x = 5\n$x.a",
+  "expected_parse": {
+    "canonical": "let x = 5\n$x.a"
+  },
+  "expected_error": {
+    "code": "operator.profile.cell_path.miss",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "wrong_kind"
+  }
+}

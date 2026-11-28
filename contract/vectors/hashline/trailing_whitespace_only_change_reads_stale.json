@@ -1,0 +1,15 @@
+{
+  "name": "trailing_whitespace_only_change_reads_stale",
+  "description": "No normalization: the cited tag was computed from \"edit \" (a trailing space) but the live line is \"edit\". A whitespace-only difference changes the tag, so the op reads as stale and is rejected. Guards against trim-before-hash.",
+  "buffer": "keep\nedit\nlast",
+  "snapshot": { "buffer_id": "trailing_whitespace_only_change_reads_stale", "generation": 0, "ts": "2026-06-30T00:00:00Z" },
+  "listing": [
+    "1:0c234bcb2d1b  keep",
+    "2:9ca5e8d1312e  edit",
+    "3:7f454df8a517  last"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "2:f48d3f4f538d", "text": "EDIT" }
+  ],
+  "expect": { "result": "stale", "stale_refs": ["2:9ca5e8d1312e"] }
+}

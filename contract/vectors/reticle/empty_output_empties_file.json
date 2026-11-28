@@ -1,0 +1,11 @@
+{
+  "name": "empty_output_empties_file",
+  "description": "A program that prints nothing deletes every line, and an edit set that leaves no lines leaves zero bytes (Hashline §4).",
+  "input": "a\nb\n",
+  "program": "0",
+  "expect": {
+    "text": "",
+    "changed": true,
+    "endings_differ": false
+  }
+}

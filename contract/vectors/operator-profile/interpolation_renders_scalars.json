@@ -1,0 +1,19 @@
+{
+  "name": "interpolation_renders_scalars",
+  "description": "An interpolated int, float and bool insert their canonical NUON text (ruling Q60): decimal digits, the shortest round-tripping decimal with an integral float keeping one fractional digit, and true/false.",
+  "profile_version": "v1",
+  "coverage": [
+    "interpolation",
+    "values"
+  ],
+  "source": "$\"(42) (-7) (1.5) (2.0) (true)\"",
+  "expected_parse": {
+    "canonical": "$\"(42) (-7) (1.5) (2.0) (true)\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "42 -7 1.5 2.0 true"
+    }
+  }
+}

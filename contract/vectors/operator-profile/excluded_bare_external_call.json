@@ -1,0 +1,17 @@
+{
+  "name": "excluded_bare_external_call",
+  "description": "A bare external — a head word that names no profile construct, which the pinned substrate would resolve as an external program on PATH — is refused AT PARSE (follow-up ruling F1). operator.profile.v1 has no in-profile external call, and a parser with no PATH cannot tell a bare external from a head word naming a command-library member, so both are refused with the one code operator.profile.command_library_not_in_profile, never run and never looked up. The head word here is chosen to be neither a profile construct nor any command of nu 0.115.1, so the vector stays correct whatever command library a concept ships.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "frobnicate_operator_probe x",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.command_library_not_in_profile",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "frobnicate_operator_probe names no profile construct; a bare external is refused, and command availability is each concept's own matter",
+    "excluded_construct": "bare external"
+  }
+}

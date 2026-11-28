@@ -1,0 +1,17 @@
+{
+  "name": "def_arity_too_many_with_optional",
+  "description": "An optional parameter counts as a slot, not as a rest: a call exceeding required-plus-optional slots is refused at parse (ruling Q54).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "error_handling"
+  ],
+  "source": "def f [a: int, b?: int] { $a }\nf 1 2 3",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.arity_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "call supplies 3 positional arguments; the signature admits at most 2"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "event_block_output_bytes",
+  "description": "Binary child output.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "frame": {
+    "event": "op.block.output",
+    "session_id": "s1",
+    "seq": 2,
+    "data": {
+      "block_id": "b1",
+      "stream": "stdout",
+      "bytes_b64": "AP8Q"
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "Output that is not valid UTF-8 travels as bytes_b64, never raw."
+  }
+}

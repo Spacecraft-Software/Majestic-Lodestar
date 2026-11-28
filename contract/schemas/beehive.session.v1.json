@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive.session.v1.json",
+  "title": "beehive.session.v1",
+  "description": "The agent-session record and forkable session tree (Majestic-Contract-Schemas §5.13; PRD #1 §5.2.6, §9; S-BEE-1). session_id IS the Frozen seraph.decision.v1 session_id — Beehive binds to it and never extends the Frozen record. A fork records parentage and never mutates its parent. Local-only, NUON at rest (ADR-021), PFA. Stability: Stable — additive by minor version.",
+  "$comment": "budget/usage token and cost fields carry data_plane.v1 TokenCount/Cost scalars; modeled here as numbers (the unit typing is preserved by NUON at rest, not by JSON Schema).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "created_ts", "frontend", "status", "head_turn"],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "description": "Identical to the seraph.decision.v1 session_id (bind, never extend) — the audit chain is per-conversation by construction."
+    },
+    "parent_session_id": {
+      "type": ["string", "null"],
+      "description": "Tree parentage; null at a root session."
+    },
+    "forked_at_turn": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "The parent turn this session forked from; null at a root."
+    },
+    "created_ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC creation timestamp (trailing Z; Standard §14)."
+    },
+    "frontend": {
+      "type": "string",
+      "description": "The riding frontend: \"architect\" | \"gerty\" | an extension id (descriptive guidance, not a closed enum — extensions mint their own ids)."
+    },
+    "title": { "type": "string", "description": "Optional. User-visible session name." },
+    "project_ref": { "type": "string", "description": "Optional. The project this session is scoped to." },
+    "profile": { "type": "string", "description": "Optional. The named Seraph policy bundle (§5.4) the session was started under." },
+    "memory_refs": {
+      "type": "array",
+      "description": "Discovered instruction files loaded into the ledger (PRD #1 §5.2.6 memory clause).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scope", "path", "digest", "taint"],
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project", "subdir"] },
+          "path": { "type": "string" },
+          "digest": { "type": "string", "description": "BLAKE3 of the loaded content." },
+          "taint": { "type": "boolean", "description": "True for a file loaded from an untrusted or taint-labeled source." }
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The declared hard ceiling, enforced before a request leaves the loop; ceilings compose tighten-only.",
+      "properties": {
+        "max_tokens": { "type": ["number", "null"], "description": "TokenCount ceiling." },
+        "max_cost": { "type": ["number", "null"], "description": "Cost ceiling." },
+        "max_wall_clock_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "max_turns": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tokens", "cost", "turns", "wall_clock_ms"],
+      "properties": {
+        "tokens": { "type": "number", "description": "TokenCount aggregate." },
+        "cost": { "type": "number", "description": "Cost aggregate." },
+        "turns": { "type": "integer", "minimum": 0 },
+        "wall_clock_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "status": { "type": "string", "enum": ["active", "closed", "forked"] },
+    "head_turn": { "type": "integer", "minimum": 0, "description": "The highest turn number in this session's trajectory." }
+  }
+}

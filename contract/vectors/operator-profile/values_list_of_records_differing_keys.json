@@ -1,0 +1,38 @@
+{
+  "name": "values_list_of_records_differing_keys",
+  "description": "A list of records whose key sets differ is kind list, not table (ruling Q30): the table identity holds only for records sharing one key set.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "data_plane_boundary"
+  ],
+  "source": "[{a: 1}, {b: 2}]",
+  "expected_parse": {
+    "canonical": "[{a: 1}, {b: 2}]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "record",
+          "value": {
+            "a": {
+              "kind": "int",
+              "value": 1
+            }
+          }
+        },
+        {
+          "kind": "record",
+          "value": {
+            "b": {
+              "kind": "int",
+              "value": 2
+            }
+          }
+        }
+      ]
+    }
+  }
+}

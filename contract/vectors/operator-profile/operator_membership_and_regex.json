@@ -1,0 +1,35 @@
+{
+  "name": "operator_membership_and_regex",
+  "description": "Membership (in / not-in) and regex match (=~ / !~) in one row. The regex DIALECT is pinned by the profile (full fancy-regex, the maintainer's ruling Q80; version 0.20.2 since ruling U3), not inherited from the host language — 'the host's regex' is not a specification, it is sixteen specifications.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{m: (2 in [1, 2]), n: (9 not-in [1, 2]), r: (\"abc\" =~ '^a.c$'), s: (\"abc\" !~ '^z')}",
+  "expected_parse": {
+    "canonical": "{m: (2 in [1, 2]), n: (9 not-in [1, 2]), r: (\"abc\" =~ '^a.c$'), s: (\"abc\" !~ '^z')}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "m": {
+          "kind": "bool",
+          "value": true
+        },
+        "n": {
+          "kind": "bool",
+          "value": true
+        },
+        "r": {
+          "kind": "bool",
+          "value": true
+        },
+        "s": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

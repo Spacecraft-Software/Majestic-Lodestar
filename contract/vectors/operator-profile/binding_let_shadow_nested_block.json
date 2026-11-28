@@ -1,0 +1,28 @@
+{
+  "name": "binding_let_shadow_nested_block",
+  "description": "A `let x` inside a nested block shadows the outer x only within that block: inside, $x is the inner binding; the inner binding ends with its block, and after it $x is the outer binding again, unchanged. Ruling Q36. The `;` inside the block becomes a newline in the canonical form (rule 2, applied inside bodies).",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "control_flow"
+  ],
+  "source": "let x = 1\nlet inner = if true { let x = 2; $x }\n[$inner, $x]",
+  "expected_parse": {
+    "canonical": "let x = 1\nlet inner = if true { let x = 2\n$x }\n[$inner, $x]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 2
+        },
+        {
+          "kind": "int",
+          "value": 1
+        }
+      ]
+    }
+  }
+}

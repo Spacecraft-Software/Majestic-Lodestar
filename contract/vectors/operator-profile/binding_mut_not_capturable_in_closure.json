@@ -1,0 +1,17 @@
+{
+  "name": "binding_mut_not_capturable_in_closure",
+  "description": "A mut is NOT capturable in a closure, and merely DEFINING the closure is the refusal — no invocation is needed. This is pinned because an implementation that permits the capture changes what an accepted program means rather than which programs are accepted, which is the hardest class of divergence to notice.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "closures"
+  ],
+  "source": "mut x = 0\nlet c = {|| $x + 1}",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.binding.mut_not_capturable",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "closure captures a mut binding"
+  }
+}

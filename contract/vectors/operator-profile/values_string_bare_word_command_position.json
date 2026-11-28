@@ -1,0 +1,20 @@
+{
+  "name": "values_string_bare_word_command_position",
+  "description": "A bare word in COMMAND position is not a string (ruling Q23): `hello` at the head of a statement calls the command hello — here a def — and the program yields 42, not the string hello. The pair with values_string_bare_word_argument fixes the position rule.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar",
+    "definitions"
+  ],
+  "source": "def hello [] { 42 }\nhello",
+  "expected_parse": {
+    "canonical": "def hello [] { 42 }\nhello"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

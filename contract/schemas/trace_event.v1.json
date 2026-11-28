@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/trace_event.v1.json",
+  "title": "trace_event.v1",
+  "description": "The diagnostic trace event (Majestic-Observability-Spec §3; S-OBS-1). Opt-in, may coalesce/drop under load — distinct from the never-dropped seraph.decision.v1 audit chain and the beehive.turn.v1 trajectory (Observability §7). Ordering is by logical_seq, never ts. Stability: Experimental→Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ts",
+    "logical_seq",
+    "trace_id",
+    "span_id",
+    "component",
+    "event",
+    "level",
+    "attrs"
+  ],
+  "properties": {
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d+)?Z$",
+      "description": "Wall-clock; nondeterministic — see §4. Ordering key is logical_seq."
+    },
+    "logical_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic per session; THE ordering key (RMS-minted/leased in two-process sessions)."
+    },
+    "trace_id": {
+      "type": "string",
+      "description": "Groups a causal flow (e.g. one keypress→paint)."
+    },
+    "span_id": {
+      "type": "string"
+    },
+    "parent_span_id": {
+      "type": "string"
+    },
+    "process": {
+      "type": "string",
+      "enum": [
+        "rms",
+        "client",
+        "beam_node",
+        "sidecar"
+      ],
+      "description": "Which OS process emitted this."
+    },
+    "traceparent": {
+      "type": "string",
+      "description": "W3C trace-context — carries the trace_id across the process wall (C3/C7 IPC; C4 fd-passing)."
+    },
+    "component": {
+      "type": "string",
+      "enum": [
+        "stratum",
+        "penumbra",
+        "nova",
+        "trainman",
+        "majestic-term",
+        "seraph",
+        "architect",
+        "keymaker",
+        "almanac",
+        "config",
+        "journal"
+      ],
+      "description": "Shared enum; ids match the crate name where one exists."
+    },
+    "event": {
+      "type": "string",
+      "description": "Shared enum, namespaced: edit.apply.begin, render.frame.emit, …"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "trace",
+        "debug",
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "snapshot_id": {
+      "$ref": "snapshot_id.v1.json",
+      "description": "Ties an event to a buffer generation (§5.12)."
+    },
+    "capability": {
+      "$ref": "capability.v1.json",
+      "description": "For Seraph-path events (§9)."
+    },
+    "f_class": {
+      "$ref": "failure_class.v1.json",
+      "description": "For fault/recovery events (§5.9)."
+    },
+    "latency_us": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "For span-close events."
+    },
+    "attrs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "description": "Typed, bounded, NON-SECRET key-values — secret-shaped values are redacted at emission (§4)."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "col_range_invalid_and_stale",
+  "description": "Order of checks (v1.12.0): freshness is verified over the whole set first, and col_range is validated only on a set whose every tag is fresh. Here the ref is stale AND the range splits the two-byte 'é' — the answer is stale (with the current ref), not hashline.col_range.invalid. Buffer unmutated.",
+  "buffer": "héllo",
+  "snapshot": {
+    "buffer_id": "col_range_invalid_and_stale",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:4e406513432b  héllo"
+  ],
+  "edit_set": [
+    {
+      "op": "replace",
+      "ref": "1:000000000000",
+      "text": "X",
+      "col_range": [
+        1,
+        2
+      ]
+    }
+  ],
+  "expect": {
+    "result": "stale",
+    "stale_refs": [
+      "1:4e406513432b"
+    ]
+  }
+}

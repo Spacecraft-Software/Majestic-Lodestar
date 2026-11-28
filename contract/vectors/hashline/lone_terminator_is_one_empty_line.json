@@ -1,0 +1,24 @@
+{
+  "name": "lone_terminator_is_one_empty_line",
+  "description": "Listing (v1.13.0): a buffer holding only \"\\n\" lists one empty line; replacing it keeps its terminator.",
+  "buffer": "\n",
+  "snapshot": {
+    "buffer_id": "lone_terminator_is_one_empty_line",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:af1349b9f5f9  "
+  ],
+  "edit_set": [
+    {
+      "op": "replace",
+      "ref": "1:af1349b9f5f9",
+      "text": "x"
+    }
+  ],
+  "expect": {
+    "result": "applied",
+    "text": "x\n"
+  }
+}

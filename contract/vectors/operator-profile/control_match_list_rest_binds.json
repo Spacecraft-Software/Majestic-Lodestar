@@ -1,0 +1,27 @@
+{
+  "name": "control_match_list_rest_binds",
+  "description": "A final ..$rest binds the remaining elements as a list (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match [1, 2, 3] { [$h, ..$t] => $t }",
+  "expected_parse": {
+    "canonical": "match [1, 2, 3] { [$h, ..$t] => $t }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 2
+        },
+        {
+          "kind": "int",
+          "value": 3
+        }
+      ]
+    }
+  }
+}

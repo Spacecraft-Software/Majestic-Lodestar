@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator.run.v1.json",
+  "title": "operator.run.v1",
+  "description": "The Operator supervised-run record — the run contract that authorizes a Smart Script run plus the state that survives a model-context reset or a supervisor restart (Majestic-Contract-Schemas §5.23; PRD #1 §5.2.8; ADR-029/ADR-030). Goal and completion criteria are stored separately from the editable source, so revising the implementation cannot silently redefine success. CORE-scoped on purpose: the mechanism is reused from the murmuration.* precedents but not the ids — murmuration.* is extension-scoped and the dependency direction is one-way (an extension may depend on the core contract; the core contract never depends on an extension). Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "contract", "base_revision", "active_revision", "started_ts", "state", "steps", "effects", "pending_approvals", "checkpoints", "artifacts", "event_position"],
+  "properties": {
+    "run_id": { "type": "string" },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Authorizes the run. NOT editable by the run: a revision changes executable logic only, never the authorized scope (ADR-030).",
+      "required": ["goal", "completion", "capabilities", "budget"],
+      "properties": {
+        "goal": { "type": "string" },
+        "completion": { "type": "array", "items": { "type": "string" }, "description": "Completion criteria, stored apart from the source so a rewrite cannot redefine success." },
+        "inputs": { "$ref": "data_plane.v1.json", "description": "Optional typed inputs (data_plane.v1, §5.12)." },
+        "capabilities": { "type": "array", "items": { "$ref": "capability.v1.json" }, "description": "The capability ceiling (capability.v1, §5.4). Intersects, never expands, the session grant; a revision requesting a capability outside it is rejected." },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Resource limits, composed from data_plane.v1 scalars (§5.12) and tighten-only beneath any session or workflow ceiling.",
+          "required": ["max_steps", "max_revisions", "max_retries", "tokens", "cost", "wall_clock_ms", "output_bytes"],
+          "properties": {
+            "max_steps": { "type": "integer", "minimum": 0 },
+            "max_revisions": { "type": "integer", "minimum": 0 },
+            "max_retries": { "type": "integer", "minimum": 0 },
+            "tokens": { "type": "integer", "minimum": 0, "description": "data_plane.v1 TokenCount." },
+            "cost": { "type": "number", "minimum": 0, "description": "data_plane.v1 Cost." },
+            "wall_clock_ms": { "type": "integer", "minimum": 0, "description": "data_plane.v1 Duration." },
+            "output_bytes": { "type": "integer", "minimum": 0, "description": "data_plane.v1 Filesize — retained output is bounded per run." }
+          }
+        }
+      }
+    },
+    "base_revision": { "type": "string", "description": "The operator.revision.v1 the run started from." },
+    "active_revision": { "type": "string", "description": "The revision currently executing." },
+    "started_ts": { "type": "string", "format": "date-time" },
+    "ended_ts": { "type": "string", "format": "date-time" },
+    "state": {
+      "enum": ["running", "paused", "awaiting-approval", "blocked", "completed", "cancelled", "limit-reached", "failed"],
+      "description": "awaiting-approval and limit-reached are first-class: an unattended run that needs a human decision persists here rather than blocking on an invisible prompt, and a run that hits a bound emits a specific limit-reached state rather than looping."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step_id", "attempt", "revision_id", "state"],
+        "properties": {
+          "step_id": { "type": "string" },
+          "attempt": { "type": "integer", "minimum": 1 },
+          "revision_id": { "type": "string", "description": "The revision that actually ran this step." },
+          "state": { "enum": ["running", "paused", "succeeded", "failed", "cancelled"] },
+          "process": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A long-running external process stays attached to its step and source revision. Pausing stops DISPATCH of new steps; suspending or cancelling an already running process is a separate operation with its own explicit result, and a pause is not a promise that external side effects have stopped.",
+            "properties": {
+              "detached": { "type": "boolean" },
+              "reap_state": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "effects": {
+      "type": "array",
+      "description": "The honest-recovery ledger. An effect that already fired stays fired across a revision rollback, so a retry consults this ledger, not the source.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["decision_id", "effect_status"],
+        "properties": {
+          "decision_id": { "type": "string", "description": "The seraph.decision.v1 record the effect chained to (§5.3)." },
+          "effect_status": { "enum": ["none", "partial", "complete", "unknown"], "description": "Mirrors error_envelope.v1.effect_status (§5.2). unknown or partial requires reconciliation, and a fresh human decision before further dangerous work." },
+          "idempotency_key": { "type": "string" }
+        }
+      }
+    },
+    "pending_approvals": { "type": "array", "items": { "type": "string" }, "description": "seraph.approval.v1 request_ids awaiting a human decision (§5.22)." },
+    "checkpoints": { "type": "array", "items": { "type": "string" }, "description": "beehive.checkpoint.v1 references (§5.16) — declared serializable values plus artifact references, never an arbitrary process-memory snapshot. No second checkpoint schema is minted." },
+    "artifacts": { "type": "array", "items": { "type": "string" }, "description": "Content-addressed references in the run's local store (PFA, local-only)." },
+    "event_position": { "type": "integer", "minimum": 0, "description": "The last operator.event.v1 seq this record reflects (§5.24)." },
+    "limit_reached": { "enum": ["steps", "revisions", "retries", "tokens", "cost", "wall-clock", "output-bytes"] },
+    "lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "v0.1: exactly one active controller holds the run lease; takeover requires explicit reconciliation. Any number of observers may subscribe to the event stream.",
+      "required": ["controller", "acquired_ts"],
+      "properties": {
+        "controller": { "type": "string" },
+        "acquired_ts": { "type": "string", "format": "date-time" }
+      }
+    },
+    "terminal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The run's terminal state. A transport interruption is NOT a successful run: the outcome is this record, not the last line a subscriber happened to receive.",
+      "required": ["outcome", "final_revision", "verification", "artifact_refs"],
+      "properties": {
+        "outcome": { "enum": ["succeeded", "failed", "cancelled", "limit-reached"] },
+        "final_revision": { "type": "string" },
+        "verification": { "type": "array", "items": { "type": "string" }, "description": "Verification evidence against the contract's completion criteria." },
+        "artifact_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

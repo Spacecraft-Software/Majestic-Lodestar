@@ -1,0 +1,15 @@
+{
+  "name": "frame_not_json",
+  "description": "A line that is not JSON.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "{id: 1, command: hello}\n",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

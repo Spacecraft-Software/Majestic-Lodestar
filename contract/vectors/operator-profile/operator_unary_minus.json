@@ -1,0 +1,37 @@
+{
+  "name": "operator_unary_minus",
+  "description": "Unary minus negates a number, a duration or a filesize when written directly before a variable, a cell path or a parenthesized subexpression (`-$x`, `-(expr)`; ruling U4, upstream #19271), wherever a value is parsed, including after a binary `-`. Before nu 0.117 `-$x` was the bare string \"-$x\". It renders in canonical form as `-` followed by its operand, with no space.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "values"
+  ],
+  "source": "let x = 5\nlet d = 2sec\n[-$x, (10 - -$x), -(2 + 3), -$d]",
+  "expected_parse": {
+    "canonical": "let x = 5\nlet d = 2sec\n[-$x, (10 - -$x), -(2 + 3), -$d]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": -5
+        },
+        {
+          "kind": "int",
+          "value": 15
+        },
+        {
+          "kind": "int",
+          "value": -5
+        },
+        {
+          "kind": "duration",
+          "value": -2000000000,
+          "unit": "ns"
+        }
+      ]
+    }
+  }
+}

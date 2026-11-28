@@ -1,0 +1,28 @@
+{
+  "name": "grammar_canonical_not_operand",
+  "description": "Unary not renders as `not OPERAND` (ruling Q20; R4): an atomic operand bare, an operand that is an operator application parenthesized; a not application standing alone as a binding's right-hand side is not itself wrapped in parentheses. The operand-of-a-binary-operator case (`not true and false` -> `((not true) and false)`) and the comparison a `not` binds (`not 1 == 2` -> `not (1 == 2)`, ruling U2) are pinned by the operators rows.",
+  "profile_version": "v1",
+  "coverage": [
+    "grammar",
+    "operators"
+  ],
+  "source": "let a = not true\nlet b = not (1 == 2)\n[$a, $b]",
+  "expected_parse": {
+    "canonical": "let a = not true\nlet b = not (1 == 2)\n[$a, $b]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "bool",
+          "value": false
+        },
+        {
+          "kind": "bool",
+          "value": true
+        }
+      ]
+    }
+  }
+}

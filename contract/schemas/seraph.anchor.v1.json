@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/seraph.anchor.v1.json",
+  "title": "seraph.anchor.v1",
+  "description": "A signed audit-chain checkpoint head (Majestic-Contract-Schemas §5.9; S-SER-7 / PRD #1 §6.3, §9). Certifies the head of the seraph.decision.v1 chain so the chain can be truncated after checkpointing while remaining verifiable (adapter audit.verify walks anchor->head). Stability: Frozen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ts", "head_counter", "head_hash", "algo", "sig"],
+  "properties": {
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp of the checkpoint (trailing Z; Standard §14)."
+    },
+    "head_counter": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The monotone audit counter at the chain head this anchor certifies.",
+      "$comment": "uint64 (0 .. 2^64-1); encoded integer+minimum:0 per the workspace convention."
+    },
+    "head_hash": {
+      "type": "string",
+      "description": "BLAKE3 digest of the decision-chain head this anchor certifies.",
+      "$comment": "Full chain-head BLAKE3 digest as a hex string; length/encoding not pinned by §5.9, so no pattern is asserted (distinct from the 12-hex hashline tag)."
+    },
+    "prev_anchor_hash": {
+      "type": "string",
+      "description": "Optional hash chaining anchors together (anchor->anchor). The genesis anchor omits it."
+    },
+    "algo": {
+      "type": "string",
+      "enum": ["ed25519", "ml-dsa-65"],
+      "description": "Signature algorithm. v1 default is ed25519; ml-dsa-65 is the post-quantum (PQC) path (PRD #1 §6.3 / §4)."
+    },
+    "sig": {
+      "type": "string",
+      "description": "Signature under `algo` over the tuple (ts, head_counter, head_hash, prev_anchor_hash?) — prev_anchor_hash included only when present."
+    }
+  }
+}

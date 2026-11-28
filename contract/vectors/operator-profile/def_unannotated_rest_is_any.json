@@ -1,0 +1,27 @@
+{
+  "name": "def_unannotated_rest_is_any",
+  "description": "An unannotated rest parameter is admitted and has type any: it binds the remaining positionals, of any kinds, as a list (ruling Q47).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def g [...rest] { $rest }\ng 1 \"x\"",
+  "expected_parse": {
+    "canonical": "def g [...rest] { $rest }\ng 1 \"x\""
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 1
+        },
+        {
+          "kind": "string",
+          "value": "x"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "pipeline_empty_upstream_is_null",
+  "description": "What a stage receives when the previous stage produced nothing. An `if` with no else and a false condition produces nothing; the downstream $in is null, not an error and not an empty list.",
+  "profile_version": "v1",
+  "coverage": [
+    "pipeline",
+    "control_flow"
+  ],
+  "source": "(if false { 1 }) | $in",
+  "expected_parse": {
+    "canonical": "(if false { 1 }) | $in"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "null",
+      "value": null
+    }
+  }
+}

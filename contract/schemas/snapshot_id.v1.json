@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/snapshot_id.v1.json",
+  "title": "snapshot_id.v1",
+  "description": "SnapshotId — the uniform EXTERNAL identity a Majestic buffer exposes for a snapshot (Majestic-Contract-Schemas §5.1; defined by PRD #1 §5.12). Internal representations differ per concept; the external identity does not. One of the six M0.0 frozen-gate load-bearing schemas. Stability: Stable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["buffer_id", "generation", "ts"],
+  "properties": {
+    "buffer_id": {
+      "type": "string",
+      "description": "Opaque, session-stable identifier of the buffer this snapshot belongs to."
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic per-buffer snapshot counter; increments on every applied edit. Generation monotonicity is a parity-vector gate (Touchstone §7); scene/edit rebase-or-reject compares against it (scene.command.v1.expected_snapshot_generation).",
+      "$comment": "uint64 semantically (0 .. 2^64-1). JSON Schema 'integer' cannot enforce the upper bound and values above 2^53-1 exceed JSON's safe-integer range; the workspace convention encodes uint64 fields as integer+minimum:0."
+    },
+    "content_hash": {
+      "type": "string",
+      "description": "Optional BLAKE3 of the buffer content — reserved for a future portable snapshot. Present-or-absent must be consistent within a concept.",
+      "$comment": "BLAKE3 digest as a hex string; the exact length/encoding is not pinned by §5.1/§5.12 (unlike the hashline 12-hex tag), so no pattern is asserted here."
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp of the snapshot, with the mandatory trailing Z (Steelbore Standard §14)."
+    }
+  }
+}

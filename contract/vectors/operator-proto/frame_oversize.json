@@ -1,0 +1,19 @@
+{
+  "name": "frame_oversize",
+  "description": "A line one byte over 1 MiB (the LF included).",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "generated": {
+    "fill": "a",
+    "length": 1048576,
+    "terminated": true
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.frame.oversize",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

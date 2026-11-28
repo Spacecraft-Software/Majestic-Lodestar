@@ -1,0 +1,29 @@
+{
+  "name": "foreign_session",
+  "description": "A session_id opened on another connection.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "session s1 open on THIS connection",
+    "session s9 exists on another connection"
+  ],
+  "frame": {
+    "id": 15,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s9",
+      "request_id": "r-3",
+      "line": "ls",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.session.unknown",
+      "closes": false,
+      "schema_invalid": false
+    },
+    "note": "A session this connection does not own is answered exactly like one that does not exist: the engine is no existence oracle (family E, identity-forged frames)."
+  }
+}

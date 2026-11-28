@@ -1,0 +1,20 @@
+{
+  "name": "error_make_piped_record",
+  "description": "error make takes its record as pipeline input as well as as an argument (Rulings Q69).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "pipeline",
+    "bindings"
+  ],
+  "source": "let r = {msg: \"piped\"}\ntry { $r | error make } catch {|e| $e.msg }",
+  "expected_parse": {
+    "canonical": "let r = {msg: \"piped\"}\ntry { $r | error make } catch {|e| $e.msg }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "piped"
+    }
+  }
+}

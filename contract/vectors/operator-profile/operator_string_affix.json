@@ -1,0 +1,35 @@
+{
+  "name": "operator_string_affix",
+  "description": "The string affix tests `starts-with`, `not-starts-with`, `ends-with`, `not-ends-with` (Q74); each `not-` spelling is the exact negation of its positive form.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: (\"abc\" starts-with \"ab\"), b: (\"abc\" not-starts-with \"b\"), c: (\"abc\" ends-with \"bc\"), d: (\"abc\" not-ends-with \"c\")}",
+  "expected_parse": {
+    "canonical": "{a: (\"abc\" starts-with \"ab\"), b: (\"abc\" not-starts-with \"b\"), c: (\"abc\" ends-with \"bc\"), d: (\"abc\" not-ends-with \"c\")}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": true
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        },
+        "d": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    }
+  }
+}

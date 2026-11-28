@@ -1,0 +1,35 @@
+{
+  "name": "operator_has_not_has",
+  "description": "`has` / `not-has` are `in` / `not-in` with the operands reversed (Q74): a list element, a record key, a substring.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: ([1, 2] has 2), b: ({a: 1} has \"a\"), c: ([1, 2] not-has 9), d: (\"abc\" has \"z\")}",
+  "expected_parse": {
+    "canonical": "{a: ([1, 2] has 2), b: ({a: 1} has \"a\"), c: ([1, 2] not-has 9), d: (\"abc\" has \"z\")}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": true
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        },
+        "d": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    }
+  }
+}

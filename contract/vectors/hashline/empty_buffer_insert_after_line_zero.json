@@ -1,0 +1,22 @@
+{
+  "name": "empty_buffer_insert_after_line_zero",
+  "description": "Line 0 (v1.13.0): a zero-byte buffer is written by insert_after 0:<tag of zero bytes>. An empty buffer has no final-terminator state to keep, so every written line ends with LF (the one exception to the preservation rule).",
+  "buffer": "",
+  "snapshot": {
+    "buffer_id": "empty_buffer_insert_after_line_zero",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [],
+  "edit_set": [
+    {
+      "op": "insert_after",
+      "ref": "0:af1349b9f5f9",
+      "text": "x"
+    }
+  ],
+  "expect": {
+    "result": "applied",
+    "text": "x\n"
+  }
+}

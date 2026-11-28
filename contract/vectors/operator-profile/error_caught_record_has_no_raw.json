@@ -1,0 +1,29 @@
+{
+  "name": "error_caught_record_has_no_raw",
+  "description": "The caught record holds data_plane.v1 kinds only: the substrate's error-typed raw and its Rust-debug debug string are absent, so their optional access yields null (Rulings Q71).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "cell_path",
+    "data_plane_boundary"
+  ],
+  "source": "try { error make {msg: \"boom\"} } catch {|e| {raw: $e.raw?, debug: $e.debug?} }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\"} } catch {|e| {raw: $e.raw?, debug: $e.debug?} }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "raw": {
+          "kind": "null",
+          "value": null
+        },
+        "debug": {
+          "kind": "null",
+          "value": null
+        }
+      }
+    }
+  }
+}

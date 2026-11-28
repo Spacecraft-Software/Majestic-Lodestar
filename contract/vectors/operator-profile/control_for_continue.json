@@ -1,0 +1,21 @@
+{
+  "name": "control_for_continue",
+  "description": "continue ends the current iteration of the innermost loop and resumes with the next one; it does not exit the loop (ruling Q18). Only the odd elements 1 and 3 are summed.",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "grammar",
+    "bindings",
+    "operators"
+  ],
+  "source": "mut total = 0\nfor n in [1, 2, 3, 4] {\n  if $n mod 2 == 0 { continue }\n  $total = $total + $n\n}\n$total",
+  "expected_parse": {
+    "canonical": "mut total = 0\nfor n in [1, 2, 3, 4] { if (($n mod 2) == 0) { continue }\n$total = ($total + $n) }\n$total"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 4
+    }
+  }
+}

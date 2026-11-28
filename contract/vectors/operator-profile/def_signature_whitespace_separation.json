@@ -1,0 +1,19 @@
+{
+  "name": "def_signature_whitespace_separation",
+  "description": "Parameters separated by whitespace alone are the same signature as comma-separated ones, and the canonical form joins them with `, ` (maintainer ruling Q44, 2026-10-03). Pinned because an implementation that renders the signature byte-for-byte as written would canonicalize two spellings of one program differently.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "grammar"
+  ],
+  "source": "def add [a: int b: int] { $a + $b }\nadd 40 2",
+  "expected_parse": {
+    "canonical": "def add [a: int, b: int] { ($a + $b) }\nadd 40 2"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

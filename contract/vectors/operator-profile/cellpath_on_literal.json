@@ -1,0 +1,19 @@
+{
+  "name": "cellpath_on_literal",
+  "description": "A cell path applies directly to a literal, not only to a variable (ruling Q31).",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path",
+    "values"
+  ],
+  "source": "let v = {a: [10, 20]}.a.1\n$v",
+  "expected_parse": {
+    "canonical": "let v = {a: [10, 20]}.a.1\n$v"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 20
+    }
+  }
+}

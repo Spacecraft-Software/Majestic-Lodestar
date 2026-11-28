@@ -1,0 +1,18 @@
+{
+  "name": "binding_let_shadow_same_scope",
+  "description": "A second `let x` in the same scope is a NEW binding that shadows the first — admitted, and distinct from reassignment, which is refused at parse (binding_let_is_immutable). Ruling Q36.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings"
+  ],
+  "source": "let x = 1\nlet x = 2\n$x",
+  "expected_parse": {
+    "canonical": "let x = 1\nlet x = 2\n$x"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 2
+    }
+  }
+}

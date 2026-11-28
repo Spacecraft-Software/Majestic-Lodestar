@@ -1,0 +1,17 @@
+{
+  "name": "closure_where_block_required",
+  "description": "The closure/block distinction is part of the accepted grammar, not an implementation detail: a closure is refused where a block is required. An implementation that accepts both everywhere accepts MORE than the profile and fails the row.",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "control_flow"
+  ],
+  "source": "if true {|x| $x}",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.closures.block_required",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "closure supplied where the grammar requires a block"
+  }
+}

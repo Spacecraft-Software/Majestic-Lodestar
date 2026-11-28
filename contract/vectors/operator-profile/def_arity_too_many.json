@@ -1,0 +1,17 @@
+{
+  "name": "def_arity_too_many",
+  "description": "The arity contract covers too MANY positionals as well as too few: a call supplying more positionals than a rest-less signature has slots for is refused at parse with the same code (ruling Q54). Pass-through or silent dropping of the extra argument would widen the accepted language.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "error_handling"
+  ],
+  "source": "def add [a: int, b: int] { $a + $b }\nadd 1 2 3",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.arity_mismatch",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "call supplies 3 positional arguments; the signature admits at most 2"
+  }
+}

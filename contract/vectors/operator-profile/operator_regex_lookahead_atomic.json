@@ -1,0 +1,23 @@
+{
+  "name": "operator_regex_lookahead_atomic",
+  "description": "Pins the regex dialect's version, not only its family (ruling U3): in fancy-regex 0.20.2 a positive lookahead is atomic, as in PCRE and Oniguruma, so once `(?=x|(x))` has matched with its first branch the match does not backtrack into it, group 1 stays unset and `\\1x` fails. fancy-regex 0.19.2 backtracked into the lookahead and matched.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{atomic: (\"xx\" =~ '(?=x|(x))\\1x')}",
+  "expected_parse": {
+    "canonical": "{atomic: (\"xx\" =~ '(?=x|(x))\\1x')}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "atomic": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "insert_after_unterminated_last_line",
+  "description": "Line endings (v1.12.0): every op preserves whether the buffer ends with a terminator. Inserting after the unterminated last line gives the old last line a terminator and leaves the new last line unterminated.",
+  "buffer": "a\nb",
+  "snapshot": {
+    "buffer_id": "insert_after_unterminated_last_line",
+    "generation": 0,
+    "ts": "2026-11-28T00:00:00Z"
+  },
+  "listing": [
+    "1:17762fddd969  a",
+    "2:10e5cf3d3c8a  b"
+  ],
+  "edit_set": [
+    {
+      "op": "insert_after",
+      "ref": "2:10e5cf3d3c8a",
+      "text": "c"
+    }
+  ],
+  "expect": {
+    "result": "applied",
+    "text": "a\nb\nc"
+  }
+}

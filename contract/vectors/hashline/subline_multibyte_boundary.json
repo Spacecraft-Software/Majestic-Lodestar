@@ -1,0 +1,13 @@
+{
+  "name": "subline_multibyte_boundary",
+  "description": "A valid sub-line replace adjacent to multi-byte characters: 'héllo' occupies bytes [0,6) of 'héllo wörld' (the 'é' is two bytes), both offsets land on code-point boundaries, and the replacement leaves the multi-byte 'ö' in the preserved remainder intact.",
+  "buffer": "héllo wörld",
+  "snapshot": { "buffer_id": "subline_multibyte_boundary", "generation": 0, "ts": "2026-08-17T00:00:00Z" },
+  "listing": [
+    "1:20ac270b8b29  héllo wörld"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "1:20ac270b8b29", "text": "salut", "col_range": [0, 6] }
+  ],
+  "expect": { "result": "applied", "text": "salut wörld" }
+}

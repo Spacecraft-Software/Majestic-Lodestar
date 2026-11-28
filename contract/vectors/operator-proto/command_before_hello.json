@@ -1,0 +1,24 @@
+{
+  "name": "command_before_hello",
+  "description": "A submit before hello.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "pre-hello",
+  "frame": {
+    "id": 10,
+    "command": "op.submit",
+    "params": {
+      "session_id": "s1",
+      "request_id": "r-1",
+      "line": "ls",
+      "origin": "user"
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.sequence",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

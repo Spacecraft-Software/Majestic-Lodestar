@@ -1,0 +1,36 @@
+{
+  "name": "operator_cross_kind_equality_is_false",
+  "description": "Equality is defined for every pair of kinds (Q77): a cross-kind pair compares false rather than raising, while int and float still compare numerically.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "values"
+  ],
+  "source": "{a: (\"1\" == 1), b: ([1] == {a: 1}), c: (1 == 1.0), d: (\"1\" != 1)}",
+  "expected_parse": {
+    "canonical": "{a: (\"1\" == 1), b: ([1] == {a: 1}), c: (1 == 1.0), d: (\"1\" != 1)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": false
+        },
+        "b": {
+          "kind": "bool",
+          "value": false
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        },
+        "d": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

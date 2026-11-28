@@ -1,0 +1,19 @@
+{
+  "name": "cellpath_nested_access",
+  "description": "Nested cell-path access mixing member and integer-index steps — $x.a.0.b. The integer step addresses a list position, not a record key named \"0\".",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path",
+    "bindings"
+  ],
+  "source": "let x = {a: [{b: \"deep\"}]}\n$x.a.0.b",
+  "expected_parse": {
+    "canonical": "let x = {a: [{b: \"deep\"}]}\n$x.a.0.b"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "deep"
+    }
+  }
+}

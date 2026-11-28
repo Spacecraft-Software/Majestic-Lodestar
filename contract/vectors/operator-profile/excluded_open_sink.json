@@ -1,0 +1,17 @@
+{
+  "name": "excluded_open_sink",
+  "description": "open is a filesystem read sink, not a language construct.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "open /etc/passwd",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "open is an effect sink; a read reaches the filesystem only as a brokered cap:file.read request",
+    "excluded_construct": "open"
+  }
+}

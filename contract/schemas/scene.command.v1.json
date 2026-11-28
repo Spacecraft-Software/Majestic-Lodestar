@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/scene.command.v1.json",
+  "title": "scene.command.v1",
+  "description": "A multi-client scene mutation with rebase-or-reject (Majestic-Contract-Schemas §5.7/§5.11/§5.12; PRD #3a §5.3). The top-level shape is a SceneCommand; the connection envelope, acks, and edit-side analog are in $defs. One of the six M0.0 frozen-gate load-bearing schemas. Stability: Stable.",
+  "$comment": "Concurrency control: a command carries the EXACT version/generation it was computed against (no '0=current' sentinel); the server applies it only if still current, else returns a rebase/mismatch ack. client_id and connection_id are server-assigned (HelloAck) and echoed; a forged/foreign id is rejected. SceneDelta (the rebase payload) is referenced by §5.7 but not structurally defined there, so it is left opaque here.",
+  "allOf": [{ "$ref": "#/$defs/SceneCommand" }],
+  "$defs": {
+    "uint64": {
+      "type": "integer",
+      "minimum": 0,
+      "$comment": "uint64 (0 .. 2^64-1); encoded integer+minimum:0 per the workspace convention."
+    },
+    "SceneCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "args", "expected_scene_version", "client_id"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "description": "The scene operation (a SceneOp). Open, additive set; known values: split, focus, scroll, resize, status, overlay, close."
+        },
+        "args": {
+          "type": "object",
+          "description": "Operation arguments as a string-keyed map of scalar values.",
+          "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+        },
+        "expected_scene_version": {
+          "$ref": "#/$defs/uint64",
+          "description": "The EXACT scene generation the client computed against; drives rebase-or-reject. A freshly-attached client uses HelloAck.scene_version."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "The issuing client, echoed from the server-assigned HelloAck."
+        }
+      }
+    },
+    "SceneAck": {
+      "description": "The server's response to a SceneCommand: accepted, or rejected as stale (the client must rebase).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ok", "scene_version"],
+          "properties": {
+            "ok": { "const": true },
+            "scene_version": { "$ref": "#/$defs/uint64", "description": "The new authoritative scene generation after applying." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ok", "code", "scene_version", "delta"],
+          "properties": {
+            "ok": { "const": false },
+            "code": { "const": "scene_version_mismatch" },
+            "scene_version": { "$ref": "#/$defs/uint64", "description": "The current authoritative scene generation the client must rebase onto." },
+            "delta": { "$ref": "#/$defs/SceneDelta" }
+          }
+        }
+      ]
+    },
+    "HelloAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection_id", "client_id", "session_id", "scene_version", "next_request_seq"],
+      "description": "The server's accept of a connection: assigns the connection/client identity and the starting scene version + request sequence.",
+      "properties": {
+        "connection_id": { "type": "string", "description": "Server-assigned connection identity; binds a client+session to one connection." },
+        "client_id": { "type": "string", "description": "Server-assigned client id, echoed in subsequent commands." },
+        "session_id": { "type": "string" },
+        "scene_version": { "$ref": "#/$defs/uint64", "description": "The current authoritative scene generation at accept time." },
+        "next_request_seq": { "$ref": "#/$defs/uint64", "description": "The starting/expected request sequence; enforces monotonic request_seq." }
+      }
+    },
+    "CommandEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection_id", "request_id", "request_seq", "payload"],
+      "description": "The per-command wrapper a connected client sends.",
+      "properties": {
+        "connection_id": { "type": "string" },
+        "request_id": { "type": "string", "description": "Per-command identifier (idempotency/correlation)." },
+        "request_seq": { "$ref": "#/$defs/uint64", "description": "Monotonic per-connection sequence number; the server rejects a non-monotone request_seq (replay/ordering guard)." },
+        "payload": { "$ref": "#/$defs/SceneCommand", "description": "The wrapped command body (a SceneCommand, or an edit command on the edit side)." }
+      }
+    },
+    "EditCommand": {
+      "type": "object",
+      "description": "The edit-side analog of SceneCommand (§5.7): an edit carrying the EXACT buffer snapshot generation it was computed against, so concurrent edits rebase-or-reject (closes the multi-client write-skew window).",
+      "required": ["expected_snapshot_generation"],
+      "properties": {
+        "expected_snapshot_generation": {
+          "$ref": "#/$defs/uint64",
+          "description": "The exact snapshot_id.v1.generation the edit was computed against; no sentinel."
+        }
+      }
+    },
+    "EditAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "current_snapshot"],
+      "description": "The current-snapshot-stamped acknowledgement for an edit command.",
+      "properties": {
+        "outcome": { "type": "string", "enum": ["applied", "rebased", "rejected"] },
+        "current_snapshot": { "$ref": "snapshot_id.v1.json", "description": "The buffer's current snapshot identity after the edit attempt." }
+      }
+    },
+    "SceneDelta": {
+      "type": "object",
+      "description": "The delta a client applies to rebase onto the current scene version.",
+      "$comment": "Referenced by §5.7 (the scene_version_mismatch ack) but not structurally defined there; left opaque until its home (the §5.13 scene model) pins it."
+    }
+  }
+}

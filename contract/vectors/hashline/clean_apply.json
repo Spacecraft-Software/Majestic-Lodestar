@@ -1,0 +1,15 @@
+{
+  "name": "clean_apply",
+  "description": "A clean apply: every cited tag is fresh; the single replace op applies and the buffer takes its new text.",
+  "buffer": "one\ntwo\nthree",
+  "snapshot": { "buffer_id": "clean_apply", "generation": 0, "ts": "2026-06-30T00:00:00Z" },
+  "listing": [
+    "1:d33fb48ab5ad  one",
+    "2:dc770fff53f5  two",
+    "3:dbec0e689fb6  three"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "2:dc770fff53f5", "text": "TWO" }
+  ],
+  "expect": { "result": "applied", "text": "one\nTWO\nthree" }
+}

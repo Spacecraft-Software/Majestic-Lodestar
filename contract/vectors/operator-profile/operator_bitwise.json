@@ -1,0 +1,39 @@
+{
+  "name": "operator_bitwise",
+  "description": "The bitwise operators over ints (Q74): `bit-and`, `bit-or`, `bit-xor`, `bit-shl`, `bit-shr`.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: (6 bit-and 3), o: (6 bit-or 3), x: (6 bit-xor 3), l: (1 bit-shl 4), r: (16 bit-shr 2)}",
+  "expected_parse": {
+    "canonical": "{a: (6 bit-and 3), o: (6 bit-or 3), x: (6 bit-xor 3), l: (1 bit-shl 4), r: (16 bit-shr 2)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "int",
+          "value": 2
+        },
+        "o": {
+          "kind": "int",
+          "value": 7
+        },
+        "x": {
+          "kind": "int",
+          "value": 5
+        },
+        "l": {
+          "kind": "int",
+          "value": 16
+        },
+        "r": {
+          "kind": "int",
+          "value": 4
+        }
+      }
+    }
+  }
+}

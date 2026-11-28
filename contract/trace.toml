@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The requirement trace (Standard §21.3): which MJ-* requirement from
+# contract/sdd/requirements.json is verified by what evidence. This file is
+# this build's own record, not vendored data. tools/progress.py reads it to
+# print the §17.1 block, and `--check` (a gate row) fails on an unknown id,
+# a test reference naming no function, or an undated attestation.
+#
+# [verified] maps an id to one or more "FILE::function" test references.
+# [attested] maps an id to a dated note naming the evidence, for the
+# requirements whose declared method is inspection or maintainer sign-off.
+# A requirement is listed only once it is met; listing it early is the
+# drift §17 exists to catch.
+
+[scope.excluded_units]
+operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches it only through operator-proto, whose client-side rows are traced here as they land."
+
+[verified]
+"MJ-CON-0016" = ["crates/datum/tests/corpus.rs::every_schema_declares_a_stability_tier"]
+
+[attested]

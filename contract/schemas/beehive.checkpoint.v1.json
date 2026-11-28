@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/beehive.checkpoint.v1.json",
+  "title": "beehive.checkpoint.v1",
+  "description": "The before-every-agent-turn checkpoint behind 3-way restore (code/conversation/both) (Majestic-Contract-Schemas §5.16; PRD #1 §5.2.6, §6.3; S-BEE-1). Open-buffer SnapshotIds plus content-addressed file pre-images captured at the pre-commit-outbox moment for each approved file effect — complete coverage by construction of the no-bypass invariant (no shadow git). Restores are new, gated, journaled edits; history is never falsified. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "turn", "ts", "snapshot_ids", "file_preimages"],
+  "properties": {
+    "session_id": { "type": "string" },
+    "turn": { "type": "integer", "minimum": 0 },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "snapshot_ids": {
+      "type": "array",
+      "items": { "$ref": "snapshot_id.v1.json" },
+      "description": "The open buffers' SnapshotIds at turn start (an Arc bump — near-free)."
+    },
+    "file_preimages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "digest", "decision_id"],
+        "properties": {
+          "path": { "type": "string" },
+          "digest": { "type": "string", "description": "CAS digest of the pre-image content." },
+          "decision_id": { "type": "string", "description": "The approving seraph.decision.v1 request_id whose effect this pre-image precedes." }
+        }
+      },
+      "description": "One pre-image per approved file effect in the turn, captured at the pre-commit-outbox moment."
+    },
+    "anchor_ref": { "type": "string", "description": "Optional. A seraph.anchor.v1 reference when the checkpoint coincides with a signed audit anchor (§6.3)." }
+  }
+}

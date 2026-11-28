@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator.event.v1.json",
+  "title": "operator.event.v1",
+  "description": "The Operator run-event envelope — one complete event per line, JSONL to a local sink (Majestic-Contract-Schemas §5.24; PRD #1 §5.2.8; Majestic-Observability-Spec §7). Deliberately NOT a trace_event.v1: the diagnostic trace is default-off and may coalesce or drop under load, and a supervisor's control decisions may not rest on a droppable stream. Observability §7 declares this the FOURTH product-plane stream, beside the diagnostic trace, the Seraph audit chain, and the Beehive trajectory — and it never substitutes for the audit chain: authority questions are answered by seraph.decision.v1 alone. The `gap` $def is the explicit gap response; a short history must never pass as a complete one. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "ts", "run_id", "seq", "kind", "revision_id", "data"],
+  "$defs": {
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The explicit gap response. When the sink cannot serve a requested seq range it returns this, carrying a current-state snapshot reference to resync from. Returning the surviving suffix as if it were the whole history is a defect.",
+      "required": ["run_id", "from_seq", "to_seq", "reason", "snapshot_ref"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "from_seq": { "type": "integer", "minimum": 0 },
+        "to_seq": { "type": "integer", "minimum": 0 },
+        "reason": { "enum": ["retention", "buffer-overflow", "spooled"] },
+        "snapshot_ref": { "type": "string", "description": "The operator.run.v1 current-state snapshot the subscriber resyncs from." }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": "operator.event.v1" },
+    "ts": { "type": "string", "format": "date-time", "description": "ISO 8601 UTC Z wall-clock. NOT the ordering key." },
+    "run_id": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 0, "description": "Per-run, strictly monotonic — THE ordering key. Subscribers resume AFTER a seq and tolerate duplicate delivery; strict monotonicity is what makes both a duplicate and a hole detectable." },
+    "kind": {
+      "enum": [
+        "run.started", "run.progress", "run.completed", "run.cancelled", "run.limit_reached",
+        "step.started", "step.progress", "step.output", "step.failed", "step.completed",
+        "revision.proposed", "revision.rejected", "revision.validated", "revision.activated",
+        "checkpoint.saved", "policy.blocked", "approval.required", "approval.resolved",
+        "provider.unavailable", "observation", "deadline"
+      ],
+      "description": "Closed set, additive by minor version. approval.required is the unattended-mode emission required by ADR-030 (never an invisible stdin prompt)."
+    },
+    "revision_id": { "type": "string", "description": "The operator.revision.v1 that ACTUALLY ran this — every execution event names its revision." },
+    "step_id": { "type": "string" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "data": { "$ref": "data_plane.v1.json", "description": "Typed payload (data_plane.v1, §5.12); the Sensitive wrapper is honored and secret-shaped values are redacted at emission (Observability §4)." },
+    "error": { "$ref": "error_envelope.v1.json", "description": "Present on failure events — carries effect_status and hint (§5.2)." },
+    "artifact_refs": { "type": "array", "items": { "type": "string" }, "description": "Bounded chunks or content-addressed references. Child stdout/stderr is captured and re-emitted as step.output events or stored artifacts, so raw bytes can never corrupt the JSONL transport." },
+    "available_actions": { "type": "array", "items": { "type": "string" }, "description": "Advertises the operations reachable in the current state. This is DATA: it grants nothing, and permission remains a Seraph decision." },
+    "truncated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes_dropped", "encoding"],
+      "description": "Explicit truncation information — size and encoding are stated, never implied.",
+      "properties": {
+        "bytes_dropped": { "type": "integer", "minimum": 0 },
+        "encoding": { "type": "string" }
+      }
+    }
+  }
+}

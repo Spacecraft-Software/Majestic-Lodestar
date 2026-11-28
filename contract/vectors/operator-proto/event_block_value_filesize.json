@@ -1,0 +1,33 @@
+{
+  "name": "event_block_value_filesize",
+  "description": "A block's structured result.",
+  "protocol": "operator.proto.v1",
+  "direction": "engine-to-host",
+  "state": "established",
+  "frame": {
+    "event": "op.block.value",
+    "session_id": "s1",
+    "seq": 5,
+    "data": {
+      "block_id": "b4",
+      "value": {
+        "kind": "record",
+        "value": {
+          "name": {
+            "kind": "string",
+            "value": "notes.txt"
+          },
+          "size": {
+            "kind": "filesize",
+            "value": 4096,
+            "unit": "B"
+          }
+        }
+      }
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "The typed result frame: a data_plane.v1 value, never rendered text — a record whose size is a Filesize, so the unit survives the seam (Touchstone family A(b))."
+  }
+}

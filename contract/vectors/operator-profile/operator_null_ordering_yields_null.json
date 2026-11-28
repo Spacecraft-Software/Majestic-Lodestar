@@ -1,0 +1,36 @@
+{
+  "name": "operator_null_ordering_yields_null",
+  "description": "Ordering against null (Q77): `<`, `<=`, `>`, `>=` with null on either side - including null against null - yield null, not a bool and not an error, and are not refused at parse.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "values"
+  ],
+  "source": "{a: (null < 1), b: (2 > null), c: (null <= null), d: (null >= 0)}",
+  "expected_parse": {
+    "canonical": "{a: (null < 1), b: (2 > null), c: (null <= null), d: (null >= 0)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "null",
+          "value": null
+        },
+        "b": {
+          "kind": "null",
+          "value": null
+        },
+        "c": {
+          "kind": "null",
+          "value": null
+        },
+        "d": {
+          "kind": "null",
+          "value": null
+        }
+      }
+    }
+  }
+}

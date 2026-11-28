@@ -1,0 +1,17 @@
+{
+  "name": "excluded_external_call",
+  "description": "^external invocation is not language, and operator.profile.v1 has no in-profile external call: both the caret form and a bare external are refused at parse, and a brokered external call arrives in a later profile version. At default-features = false the sink is also absent at COMPILE time and the call fails closed (RunExternalNotFound). A parser that accepts this spelling fails family C; a runtime that reaches the OS without a SeraphToken fails family E — the two failures are kept distinct on purpose.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "^ls /etc",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "operator.profile.v1 has no in-profile external call; ^external invocation is refused",
+    "excluded_construct": "^external"
+  }
+}

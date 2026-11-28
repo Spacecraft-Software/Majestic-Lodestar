@@ -1,0 +1,32 @@
+{
+  "name": "composite_list",
+  "description": "The list literal. Trailing-comma tolerance in the source and its absence in the canonical form are both pinned — a canonicalizer that keeps the trailing comma produces a different byte string and fails the row.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar"
+  ],
+  "source": "[1, 2, 3,]",
+  "expected_parse": {
+    "canonical": "[1, 2, 3]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 1
+        },
+        {
+          "kind": "int",
+          "value": 2
+        },
+        {
+          "kind": "int",
+          "value": 3
+        }
+      ]
+    }
+  }
+}

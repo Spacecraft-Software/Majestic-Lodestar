@@ -1,0 +1,36 @@
+{
+  "name": "error_caught_record_shape",
+  "description": "The caught error record carries msg, code, class and recoverable at TOP LEVEL, projecting 1:1 onto error_envelope.v1: for a plain error make {msg}, code is present and null, class is F0, recoverable is true (Rulings Q70).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "cell_path"
+  ],
+  "source": "try { error make {msg: \"boom\"} } catch {|e| {msg: $e.msg, code: $e.code, class: $e.class, recoverable: $e.recoverable} }",
+  "expected_parse": {
+    "canonical": "try { error make {msg: \"boom\"} } catch {|e| {msg: $e.msg, code: $e.code, class: $e.class, recoverable: $e.recoverable} }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "msg": {
+          "kind": "string",
+          "value": "boom"
+        },
+        "code": {
+          "kind": "null",
+          "value": null
+        },
+        "class": {
+          "kind": "string",
+          "value": "F0"
+        },
+        "recoverable": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "operator_boolean",
+  "description": "The boolean operators `and`, `xor`, `or` over bools (Q74).",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: (true and false), x: (true xor true), y: (false xor true), o: (false or true)}",
+  "expected_parse": {
+    "canonical": "{a: (true and false), x: (true xor true), y: (false xor true), o: (false or true)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": false
+        },
+        "x": {
+          "kind": "bool",
+          "value": false
+        },
+        "y": {
+          "kind": "bool",
+          "value": true
+        },
+        "o": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

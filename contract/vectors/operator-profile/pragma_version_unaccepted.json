@@ -1,0 +1,16 @@
+{
+  "name": "pragma_version_unaccepted",
+  "description": "ADR-032 clause 6, asserted (ruling Q5): a unit whose pragma names a version the shell does not accept is refused AT PARSE TIME with the version named — never best-effort interpreted, never run under another version. The body is a valid v1 program, so the version is the only ground for refusal. The named version is v0, which matches no profile version a shell can ever declare (profile versions start at v1), so the vector stays correct for every concept whatever versions it accepts. The profile code operator.profile.version_unaccepted is the assertion; a surface MAY report it as sh.parse (class F0, as the shipped mjsh -c does), provided the refusal stays at parse and names the version.",
+  "profile_version": "v1",
+  "coverage": [
+    "self_identification"
+  ],
+  "source": "#!profile operator.profile.v0\n1 + 1",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.version_unaccepted",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the pragma names operator.profile.v0, a version this shell does not accept"
+  }
+}

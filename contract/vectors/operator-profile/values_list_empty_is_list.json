@@ -1,0 +1,19 @@
+{
+  "name": "values_list_empty_is_list",
+  "description": "The empty list `[]` is data_plane kind list, never table (ruling Q28).",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "data_plane_boundary"
+  ],
+  "source": "[]",
+  "expected_parse": {
+    "canonical": "[]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": []
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "values_string_bare_word_argument",
+  "description": "A bare word in argument position is a string (ruling Q23): `f hello` passes the string hello to a string parameter.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar",
+    "definitions"
+  ],
+  "source": "def f [s: string] { $s }\nf hello",
+  "expected_parse": {
+    "canonical": "def f [s: string] { $s }\nf hello"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "hello"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "frame_truncated_at_eof",
+  "description": "A final line with no LF before end of stream.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "{\"id\":1,\"command\":\"op.cancel\"",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.malformed",
+      "closes": true,
+      "schema_invalid": false
+    },
+    "note": "The peer closed without terminating the line."
+  }
+}

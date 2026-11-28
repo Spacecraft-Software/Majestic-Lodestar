@@ -1,0 +1,17 @@
+{
+  "name": "excluded_overlay_new",
+  "description": "overlay new is withheld with the rest of the Overlay* family, not because it reads a file but because the profile withholds the family: a partially registered command set is a configuration detail, and the point of the exclusion is that it is contract. Its sibling overlay hide carries its own negative vector (excluded_overlay_hide.json).",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "overlay new scratch",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the Overlay* family is withheld from the registered command set",
+    "excluded_construct": "overlay new"
+  }
+}

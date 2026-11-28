@@ -1,0 +1,18 @@
+{
+  "name": "control_match_list_exact_length",
+  "description": "A list pattern without a rest matches only a list of exactly its length: the two-element arm is skipped for a three-element scrutinee (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match [1, 2, 3] { [$a, $b] => \"two\", [$a, $b, $c] => $c, _ => \"other\" }",
+  "expected_parse": {
+    "canonical": "match [1, 2, 3] { [$a, $b] => \"two\", [$a, $b, $c] => $c, _ => \"other\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 3
+    }
+  }
+}

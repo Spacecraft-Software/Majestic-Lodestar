@@ -1,0 +1,17 @@
+{
+  "name": "error_catch_two_parameters_refused",
+  "description": "A catch closure takes at most one parameter; a second parameter is refused at parse (Rulings Q68).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling",
+    "closures"
+  ],
+  "source": "try { error make {msg: \"x\"} } catch {|e, f| $e.msg }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.error_handling.catch_arity",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "a catch closure takes at most one parameter; this one declares 2"
+  }
+}

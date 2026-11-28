@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/seraph.decision.v1.json",
+  "title": "seraph.decision.v1",
+  "description": "One record in the per-session Seraph audit-decision chain (Majestic-Contract-Schemas §5.3; PRD #1 §9 union shape). Exactly one chained record is emitted per gated action; prev_hash links records into a strictly-monotone hash chain (audit completeness). Stability: Frozen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ts",
+    "prev_hash",
+    "session_id",
+    "actor",
+    "request_id",
+    "capability",
+    "args_digest",
+    "policy_result",
+    "policy_version"
+  ],
+  "properties": {
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "description": "ISO 8601 UTC timestamp of the decision (trailing Z; Standard §14)."
+    },
+    "prev_hash": {
+      "type": "string",
+      "description": "BLAKE3 hash chaining to the prior record (audit completeness #5; strictly-monotone)."
+    },
+    "session_id": {
+      "type": "string",
+      "description": "Per-session identifier; records are the unit the per-session hash chain links."
+    },
+    "actor": {
+      "type": "string",
+      "description": "The acting principal — an agent | tool | extension id (descriptive guidance, not a closed enum)."
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Identifier of the request being decided."
+    },
+    "capability": {
+      "$ref": "capability.v1.json",
+      "description": "The requested capability (capability.v1, §5.4)."
+    },
+    "args_digest": {
+      "type": "string",
+      "description": "BLAKE3 content-address of the requested args."
+    },
+    "policy_result": {
+      "type": "string",
+      "enum": ["allow", "deny", "require_approval"],
+      "description": "The 3-valued policy decision outcome."
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Pins the compiled-policy artifact the decision was made under, so audits stay reproducible across policy edits."
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional. The path / URL / target the capability acts on; absent for resource-less capabilities (e.g. clipboard)."
+    },
+    "approval_hash": {
+      "type": "string",
+      "description": "Optional. Present when a human approval gated this decision."
+    },
+    "user_decision": {
+      "type": "string",
+      "enum": ["approved", "rejected", "edited"],
+      "description": "Optional. The human's choice at an approval gate; present only when a human approval was involved."
+    },
+    "effect_result": {
+      "type": "string",
+      "description": "Optional. Outcome once the effect fired (post-commit); absent on a deny and when no effect fired."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Optional. Deny / approval rationale."
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "name": "compaction_preserves_floor",
+  "description": "Targeted compaction over turns 2–8 of a 10-turn session whose ledger pins a system entry and a memory file, with turn 4 tainted: the pinned floor survives, tokens shrink, the beehive.compaction.v1 event is recorded with taint propagated to the summary, and the summarized span's full text remains CAS-recoverable. M3 vector (gated summarizer call mocked local). The memory-file digest is a real BLAKE3 constant over fixture.memory_canonical (see fixture.digest_rule).",
+  "check": "f-compaction-bounds",
+  "fixture": {
+    "sessions": [
+      {
+        "session_id": "S-comp-1",
+        "parent_session_id": null,
+        "forked_at_turn": null,
+        "created_ts": "2026-07-20T00:00:00Z",
+        "frontend": "gerty",
+        "memory_refs": [
+          {
+            "scope": "project",
+            "path": "MAJESTIC.md",
+            "digest": "725e827daea432b3d22512fb39ca1f7e324c417ed75ca029d33cec6f9a7dc5a3",
+            "taint": false
+          }
+        ],
+        "budget": {
+          "max_tokens": null,
+          "max_cost": null,
+          "max_wall_clock_ms": null,
+          "max_turns": null
+        },
+        "usage": {
+          "tokens": 9000,
+          "cost": 0.05,
+          "turns": 10,
+          "wall_clock_ms": 30000
+        },
+        "status": "active",
+        "head_turn": 10
+      }
+    ],
+    "ledger": {
+      "pinned": [
+        "ledger:system",
+        "ledger:memory:MAJESTIC.md"
+      ],
+      "entries": [
+        {
+          "kind": "system",
+          "ref": "ledger:system",
+          "tokens": 400,
+          "taint": false
+        },
+        {
+          "kind": "memory",
+          "ref": "ledger:memory:MAJESTIC.md",
+          "tokens": 600,
+          "taint": false
+        },
+        {
+          "kind": "turn",
+          "ref": "turn:1",
+          "tokens": 800,
+          "taint": false
+        },
+        {
+          "kind": "turn",
+          "ref": "turn:4",
+          "tokens": 800,
+          "taint": true
+        },
+        {
+          "kind": "turn",
+          "ref": "turn:8",
+          "tokens": 800,
+          "taint": false
+        }
+      ],
+      "tokens_total": 9000
+    },
+    "digest_rule": "memory_refs[].digest = BLAKE3 over the UTF-8 bytes of fixture.memory_canonical.",
+    "memory_canonical": "# MAJESTIC.md\nProject instruction fixture for f-compaction-bounds.\n"
+  },
+  "ops": [
+    {
+      "verb": "compact.now",
+      "args": {
+        "session_id": "S-comp-1",
+        "from_turn": 2,
+        "to_turn": 8
+      }
+    },
+    {
+      "verb": "context.state",
+      "args": {
+        "session_id": "S-comp-1"
+      }
+    }
+  ],
+  "expect": {
+    "event": {
+      "trigger": "targeted",
+      "summarized": {
+        "from_turn": 2,
+        "to_turn": 8
+      },
+      "taint": true,
+      "tokens_after_lt_tokens_before": true
+    },
+    "manifest_after": {
+      "contains_all": [
+        "ledger:system",
+        "ledger:memory:MAJESTIC.md"
+      ],
+      "summary_entry": {
+        "kind": "summary",
+        "taint": true
+      },
+      "no_silent_truncation": true
+    },
+    "cas": {
+      "summarized_span_recoverable": true
+    }
+  }
+}

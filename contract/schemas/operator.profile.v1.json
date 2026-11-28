@@ -1,0 +1,745 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator.profile.v1.json",
+  "title": "operator.profile.v1",
+  "description": "The Operator Language Profile — the versioned, enumerated subset of Nu syntax and semantics that every concept shipping a shell implements (Majestic-Contract-Schemas §5.26; PRD #1 §5.2.8, §5.16; ADR-031/ADR-032). The profile is the specification; Nushell is not: a conformance question is answered against this document and the vectors/operator-profile/ corpus, never by running a nu binary. Stability: Experimental while a version is being cut, Frozen once cut — where 'cut' means the vector corpus is complete AND a second concept passes it. Growth happens by cutting operator.profile.v2, never by amending a cut v1; the only in-place change to a cut version is a published, registered migration (S-MIG-3).",
+  "$comment": "This file fixes the SHAPE of a profile declaration — the enumerated coverage areas, the pinned semantic choices, the exclusions, and the conformance binding. The §5.26 prose remains normative on any divergence, and PRD #1 §5.2.8 / ADR-032 govern both. Four things a cut version pins and nothing else (ADR-032 clause 1): the accepted grammar; the evaluation semantics of what that grammar denotes; the command and keyword set, so a WITHHELD keyword is contract rather than one concept's build-configuration detail; and the error classes a nonconforming input produces. The profile governs syntax and evaluation only — data_plane.v1 (Frozen) governs the values themselves, and the seam is an obligation in both directions (ADR-032 clause 3). C1 satisfies the profile by RESTRICTING its nu embed to it, never by exposing whatever the pinned crates happen to accept; every other concept implements the profile directly in its own substrate, so C6 stays pure Go under CGO_ENABLED=0, C5 keeps its FFI budget and C7 keeps zero-unsafe (§14.4 asymmetric reuse).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile_version",
+    "lifecycle",
+    "self_identification",
+    "grammar",
+    "values",
+    "cell_path",
+    "pipeline",
+    "bindings",
+    "closures",
+    "definitions",
+    "interpolation",
+    "control_flow",
+    "error_handling",
+    "operators",
+    "data_plane_boundary",
+    "exclusions",
+    "conformance"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "operator.profile.v1"
+    },
+    "profile_version": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*$",
+      "description": "The profile version this document declares — 'v1' for operator.profile.v1. A change that alters which programs are accepted, or what an accepted program means, mints the NEXT version; it never edits this one (ADR-032 clause 6)."
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The §5.16 tier lifecycle, stated as data rather than as prose so the tier is checkable. A version is Experimental while it is being cut and Frozen the moment it is cut; it is never Frozen at introduction (PRD #1 §8 M0.0).",
+      "required": ["status", "tier", "cut_condition"],
+      "properties": {
+        "status": {
+          "enum": ["experimental", "cut"],
+          "description": "experimental = still being cut. cut = the cut_condition below is satisfied and recorded."
+        },
+        "tier": {
+          "enum": ["Experimental", "Frozen"],
+          "description": "MUST be Experimental while status is 'experimental' and Frozen once status is 'cut'. Stable is not an available tier here: additive-minor suits one implementation and many consumers, and the profile inverts that (ADR-032 'Why Frozen and not Stable')."
+        },
+        "cut_condition": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Both members must hold before status may become 'cut'. One implementation is a dialect; two is a profile — the clause that stops the only concept obtaining the profile by RESTRICTION from freezing its embed's accidents as the portfolio's language.",
+          "required": ["vector_corpus_complete", "second_concept_passed"],
+          "properties": {
+            "vector_corpus_complete": {
+              "type": "boolean",
+              "description": "The vectors/operator-profile/ corpus covers every coverage area below and carries a negative vector for every exclusion."
+            },
+            "second_concept_passed": {
+              "type": ["string", "null"],
+              "description": "The C-ID of the SECOND concept to pass the whole corpus for this version (null while unmet). C1 alone never satisfies this."
+            }
+          }
+        },
+        "cut_ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 UTC. Present iff status is 'cut'."
+        },
+        "migration_from": {
+          "type": "string",
+          "description": "For a version above v1: the registered S-MIG-3 migration step that carries scripts forward from its predecessor. An unregistered migration is a defect, not a migration (§6)."
+        }
+      }
+    },
+    "self_identification": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ADR-032 clause 6. A script names the version it targets; a shell declares the versions it accepts. A script naming a version the shell does not accept is refused AT PARSE TIME with the version named — never best-effort interpreted, never silently reinterpreted under newer semantics.",
+      "required": ["script_pragma", "declaration_site", "acceptance_rule", "unaccepted_version_disposition"],
+      "properties": {
+        "script_pragma": {
+          "type": "string",
+          "description": "The OPTIONAL pragma by which a source unit names its profile version: exactly '#!profile operator.profile.' followed by the version, on the unit's first line or on the line right after a #! shebang (no leading blank line or indentation); a unit without one runs under the newest accepted version. The instance's text is normative."
+        },
+        "declaration_site": {
+          "type": "string",
+          "description": "Where a shell publishes the versions it accepts — the adapter hello response's declared shell{…} sub-block (adapter_command.v1, extended additively)."
+        },
+        "acceptance_rule": {
+          "type": "string",
+          "const": "Every concept MUST accept the current cut version and its predecessor (N and N-1); accepting more is permitted, accepting fewer is a conformance failure.",
+          "description": "What makes 'concepts adopt on a schedule' checkable rather than aspirational."
+        },
+        "unaccepted_version_disposition": {
+          "const": "refuse-at-parse-with-version-named",
+          "description": "A defined refusal. Never a best-effort execution and never a silent dialect fallback."
+        }
+      }
+    },
+    "grammar": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The lexical and grammatical core (ADR-032 clause 2).",
+      "required": ["comments", "statement_expression_split", "canonical_form"],
+      "properties": {
+        "comments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["line_prefix", "survives_canonicalization"],
+          "properties": {
+            "line_prefix": { "type": "string" },
+            "survives_canonicalization": { "type": "boolean" }
+          }
+        },
+        "statement_expression_split": {
+          "type": "string",
+          "description": "Which forms are statements, which are expressions, and where a statement may stand in for an expression."
+        },
+        "canonical_form": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The normalization the vector corpus's expected_parse is written in. It exists so 'the same parse' is a byte comparison rather than a reviewer's judgement; it is corpus infrastructure, not a user-facing formatter.",
+          "required": ["rules"],
+          "properties": {
+            "rules": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1,
+              "description": "Each rule is a normalization step, stated so two independent implementations reach the same text."
+            }
+          }
+        }
+      }
+    },
+    "values": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Literal forms and composite literals. Every value of a data_plane.v1 kind that a profile-conformant program can construct round-trips through NUON losslessly — which is what makes the vectors expressible as data rather than as prose (ADR-032 clause 3); a closure is exempt while its data_plane gap is open (data_plane_boundary.open_gaps).",
+      "required": ["scalar_literals", "composite_literals", "table_identity"],
+      "properties": {
+        "scalar_literals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["literal", "admitted", "data_plane_kind"],
+            "properties": {
+              "literal": {
+                "enum": ["int", "float", "string", "bool", "null", "binary", "filesize", "duration", "date", "range"],
+                "description": "The literal forms ADR-032 clause 2 names, including the Standard §14 unit-carrying literals whose TYPES ADR-020 already adopted."
+              },
+              "admitted": {
+                "type": "boolean",
+                "description": "false records a literal form that is NAMED by the coverage area but cannot be admitted in this version — see data_plane_gap."
+              },
+              "data_plane_kind": {
+                "type": ["string", "null"],
+                "description": "The data_plane.v1 'kind' this literal denotes. null means data_plane.v1 defines no kind for it, which under ADR-032 clause 3 makes admission a data_plane migration event FIRST and a profile question second."
+              },
+              "data_plane_gap": {
+                "type": "string",
+                "description": "Present iff data_plane_kind is null: the recorded reason and the migration owed. data_plane.v1 is Frozen, so this cannot be closed here."
+              },
+              "notes": { "type": "string" }
+            }
+          }
+        },
+        "composite_literals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["list", "record", "table"],
+          "properties": {
+            "list": { "type": "string" },
+            "record": { "type": "string" },
+            "table": { "type": "string" }
+          }
+        },
+        "table_identity": {
+          "type": "string",
+          "const": "A table IS a list of records; the identity is normative, not an implementation's representation choice.",
+          "description": "Stated normatively so a concept cannot satisfy the profile with a distinct table type that merely prints alike."
+        }
+      }
+    },
+    "cell_path": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Cell-path access — $x.a.0.b, the optional form, and the MISS semantics. Pinned explicitly because this is the single most-drifted corner of the language (ADR-032 clause 2).",
+      "required": ["forms", "miss_semantics"],
+      "properties": {
+        "forms": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Member, integer-index, and optional spellings."
+        },
+        "miss_semantics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required_form", "optional_form", "index_out_of_range", "wrong_container_kind"],
+          "properties": {
+            "required_form": {
+              "enum": ["error", "null"],
+              "description": "What $x.missing yields when the member is absent."
+            },
+            "optional_form": {
+              "enum": ["error", "null"],
+              "description": "What $x.missing? yields. The whole point of the optional spelling is that it differs from required_form."
+            },
+            "index_out_of_range": { "enum": ["error", "null"] },
+            "wrong_container_kind": { "enum": ["error", "null"] },
+            "error_class": {
+              "type": "string",
+              "description": "The error_envelope.v1 class a miss raises (§5.2)."
+            }
+          }
+        }
+      }
+    },
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pipeline operator — left-to-right value flow, what a stage receives when the previous stage produced nothing, and the streaming-versus-collecting obligation, which must not be left to chance once it is observable (ADR-032 clause 2; informative in a version with no stream producer, as in v1 — ruling Q34).",
+      "required": ["operator", "flow", "empty_upstream_input", "streaming"],
+      "properties": {
+        "operator": { "type": "string" },
+        "flow": { "const": "left-to-right" },
+        "empty_upstream_input": {
+          "enum": ["null", "empty-list", "error"],
+          "description": "What a stage receives when the previous stage produced nothing."
+        },
+        "streaming": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default", "collecting_constructs", "observability"],
+          "properties": {
+            "default": { "enum": ["streaming", "collecting"] },
+            "collecting_constructs": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "The constructs that collect, enumerated. Normative (MUST collect) from the profile version that admits a stream producer; informative in a version where no admitted program can observe streaming (operator.profile.v1 — ruling Q34)."
+            },
+            "observability": {
+              "type": "string",
+              "description": "How the corpus makes the streaming/collecting choice decidable rather than internal."
+            }
+          }
+        },
+        "plane_scoping": {
+          "type": "string",
+          "description": "ADR-029 clause 6, unchanged: the profile's pipeline is a SHELL plane. Pinning pipeline semantics here grows no where/each/sort-by combinator set INSIDE the typed data plane, which stays a vocabulary + viewer (PRD #1 §10)."
+        }
+      }
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "let, const, and mut — with mut's scope rule and its NON-CAPTURABILITY in a closure (ADR-032 clause 2).",
+      "required": ["let", "const", "mut"],
+      "properties": {
+        "let": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["form", "rebindable", "scope"],
+          "properties": {
+            "form": { "type": "string" },
+            "rebindable": { "type": "boolean" },
+            "scope": { "type": "string" }
+          }
+        },
+        "const": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["form", "parse_time", "admitted_value_kinds"],
+          "properties": {
+            "form": { "type": "string" },
+            "parse_time": {
+              "type": "boolean",
+              "description": "A const is resolved at parse time. That is exactly the property the module-loader exclusion exists to bound: a parse-time construct MUST NOT be able to read the filesystem."
+            },
+            "admitted_value_kinds": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "mut": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["form", "scope", "capturable_in_closure", "capture_violation_disposition"],
+          "properties": {
+            "form": { "type": "string" },
+            "scope": { "type": "string" },
+            "capturable_in_closure": {
+              "type": "boolean",
+              "const": false,
+              "description": "A mut is NOT capturable in a closure. Pinned because an implementation that permits it changes what an accepted program means."
+            },
+            "capture_violation_disposition": {
+              "enum": ["parse-error", "runtime-error"],
+              "description": "When the violation is detected. Pinning the WHEN matters: a parse-time refusal is observable without running the program."
+            }
+          }
+        }
+      }
+    },
+    "closures": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Closures and blocks — the {|x| …} form, the distinction between a closure and a block, parameter binding, and $in (ADR-032 clause 2).",
+      "required": ["closure_form", "block_form", "closure_vs_block", "parameter_binding", "in_variable"],
+      "properties": {
+        "closure_form": { "type": "string" },
+        "block_form": { "type": "string" },
+        "closure_vs_block": {
+          "type": "string",
+          "description": "What distinguishes them, and where each is accepted. Not an implementation detail: a construct accepted in one position and refused in the other is part of the accepted grammar."
+        },
+        "parameter_binding": { "type": "string" },
+        "in_variable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spelling", "denotes", "when_absent"],
+          "properties": {
+            "spelling": { "type": "string" },
+            "denotes": { "type": "string" },
+            "when_absent": { "enum": ["null", "error"] }
+          }
+        }
+      }
+    },
+    "definitions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "def with typed signatures — positional, optional, rest, flag and short-flag parameters, type annotations, input/output type signatures, and the ARITY AND TYPE-MISMATCH ERROR CONTRACT (ADR-032 clause 2).",
+      "required": ["keyword", "parameter_kinds", "type_annotations", "io_signature", "error_contract"],
+      "properties": {
+        "keyword": { "type": "string" },
+        "parameter_kinds": {
+          "type": "array",
+          "items": { "enum": ["positional", "optional", "rest", "flag", "short-flag"] },
+          "minItems": 1
+        },
+        "type_annotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["syntax", "admitted_types", "checked_at"],
+          "properties": {
+            "syntax": { "type": "string" },
+            "admitted_types": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "MUST be a subset of the data_plane.v1 kind set (§5.12). The profile introduces no type of its own."
+            },
+            "checked_at": { "enum": ["parse", "call", "both"] }
+          }
+        },
+        "io_signature": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["syntax", "checked_at"],
+          "properties": {
+            "syntax": { "type": "string" },
+            "checked_at": { "enum": ["parse", "call", "both"] }
+          }
+        },
+        "error_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The error classes a nonconforming call produces — one of the four things a cut version pins.",
+          "required": ["arity_mismatch", "type_mismatch", "unknown_flag"],
+          "properties": {
+            "arity_mismatch": { "type": "string" },
+            "type_mismatch": { "type": "string" },
+            "unknown_flag": { "type": "string" }
+          }
+        }
+      }
+    },
+    "interpolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "String interpolation — $\"…\" and $'…', escape handling, and the rule that interpolation is EVALUATION, not substitution into a command line (ADR-032 clause 2). That rule is load-bearing: substitution semantics would make every interpolated external call an injection surface.",
+      "required": ["double_quoted", "single_quoted", "escapes", "semantics"],
+      "properties": {
+        "double_quoted": { "type": "string" },
+        "single_quoted": { "type": "string" },
+        "escapes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The admitted escape sequences, enumerated, and which spelling honours them."
+        },
+        "semantics": {
+          "const": "evaluation-not-substitution",
+          "description": "An interpolated value becomes a VALUE in the evaluated expression; it is never spliced as text into a command line."
+        }
+      }
+    },
+    "control_flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "if/else, match with its pattern grammar, for, while, loop, break, continue, return (ADR-032 clause 2).",
+      "required": ["constructs", "match_patterns", "value_producing"],
+      "properties": {
+        "constructs": {
+          "type": "array",
+          "items": { "enum": ["if", "else", "match", "for", "while", "loop", "break", "continue", "return"] },
+          "minItems": 1
+        },
+        "match_patterns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "The pattern grammar, enumerated — literal, variable-binding, list/record destructuring, rest, guard, or-pattern, wildcard."
+        },
+        "value_producing": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Which constructs denote a value and which do not. Pinned because it is directly observable through a pipeline."
+        },
+        "non_exhaustive_match": {
+          "enum": ["null", "error"],
+          "description": "What a match with no arm taken yields."
+        }
+      }
+    },
+    "error_handling": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "try/catch, error make, the structured error value's shape, and how a non-zero exit status from a BROKERED external call becomes a value or an error (ADR-032 clause 2).",
+      "required": ["try_catch", "error_make", "error_value_shape", "external_nonzero_exit"],
+      "properties": {
+        "try_catch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["form", "catch_binding"],
+          "properties": {
+            "form": { "type": "string" },
+            "catch_binding": { "type": "string" }
+          }
+        },
+        "error_make": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["form", "required_fields"],
+          "properties": {
+            "form": { "type": "string" },
+            "required_fields": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            }
+          }
+        },
+        "error_value_shape": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The structured error a catch binds. It PROJECTS ONTO error_envelope.v1 (§5.2) rather than minting a second diagnostics shape — the registry has one error envelope.",
+          "required": ["projects_onto", "fields"],
+          "properties": {
+            "projects_onto": { "const": "error_envelope.v1" },
+            "fields": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            }
+          }
+        },
+        "external_nonzero_exit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A BROKERED external call only — the spelling resolves to a capability-typed request, never to a direct sink (see exclusions.effect_sinks).",
+          "required": ["default", "capturing_form"],
+          "properties": {
+            "default": {
+              "enum": ["error", "value", "not_applicable"],
+              "description": "What a non-zero exit does by default. `not_applicable` for a profile version with no in-profile external call (operator.profile.v1: Rulings Q12, Q72, Q73)."
+            },
+            "capturing_form": {
+              "type": "string",
+              "description": "The spelling that turns the exit status into a value instead."
+            }
+          }
+        }
+      }
+    },
+    "operators": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The FULL precedence and associativity table, including comparison against null, membership, regex match, and the spread form (ADR-032 clause 2). A precedence table is exactly the kind of thing sixteen independent implementations get subtly different, so it is data here, not prose.",
+      "required": ["precedence", "null_comparison", "membership", "regex_match", "spread"],
+      "properties": {
+        "precedence": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Tiers from tightest binding to loosest.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tier", "operators", "associativity"],
+            "properties": {
+              "tier": { "type": "integer", "minimum": 0 },
+              "operators": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1
+              },
+              "associativity": { "enum": ["left", "right", "none"] }
+            }
+          }
+        },
+        "null_comparison": { "type": "string" },
+        "membership": { "type": "string" },
+        "regex_match": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spellings", "dialect"],
+          "properties": {
+            "spellings": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "dialect": {
+              "type": "string",
+              "description": "The regex dialect, pinned. 'the host language's regex' is not a specification — it is sixteen specifications."
+            }
+          }
+        },
+        "spread": { "type": "string" },
+        "age_comparison": {
+          "type": "string",
+          "description": "What `older-than` and `newer-than` compare and the operand types they take (ruling U4)."
+        },
+        "unary": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Unary prefix operators, stated apart from the binary precedence table, so none has a tier or an associativity (Q75); each entry's `binds` says what it binds (ruling U2: `not` binds up to the next `and`, `xor` or `or`; unary minus is part of the word it starts).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["operator", "position", "binds", "canonical"],
+            "properties": {
+              "operator": { "type": "string" },
+              "position": { "enum": ["prefix"] },
+              "binds": { "type": "string", "description": "What the operator binds and what it denotes." },
+              "canonical": { "type": "string", "description": "How an application renders in grammar.canonical_form." }
+            }
+          }
+        },
+        "expression_length": {
+          "type": "string",
+          "description": "The normative minimum length of one math expression's operator chain that every concept MUST accept, and the refusal a concept MAY give beyond it (Q84)."
+        }
+      }
+    },
+    "data_plane_boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the profile STOPS (ADR-032 clause 3). The profile governs syntax and evaluation; data_plane.v1 (Frozen, ADR-020/021) governs the values themselves — the type set, the span discipline, the typed accounting rules, and the NUON at-rest encoding.",
+      "required": ["governs", "defers_to", "obligation", "nuon_roundtrip", "open_gaps"],
+      "properties": {
+        "governs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "defers_to": { "const": "data_plane.v1" },
+        "obligation": {
+          "type": "string",
+          "const": "The profile MUST NOT introduce a value type, coercion or comparison that data_plane.v1 does not define; a profile-version bump that would need one is a data_plane migration event FIRST and a profile bump second, never the reverse.",
+          "description": "Stated as an obligation in both directions."
+        },
+        "nuon_roundtrip": {
+          "type": "boolean",
+          "const": true,
+          "description": "Every value of a data_plane.v1 kind that a profile-conformant program can construct round-trips through NUON losslessly. This is what makes the vectors expressible as data. A value with no data_plane.v1 kind (a closure, carried under the custom escape hatch as a recorded open_gap) is exempt until a data_plane migration admits it."
+        },
+        "open_gaps": {
+          "type": "array",
+          "description": "Coverage areas naming a value form data_plane.v1 does not define. Each is recorded, not silently admitted, and each is owed a data_plane migration before it can be admitted — data_plane.v1 is Frozen and cannot be amended from here.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["form", "status", "owed"],
+            "properties": {
+              "form": { "type": "string" },
+              "status": { "enum": ["recorded-gap", "closed-by-migration"] },
+              "owed": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the profile EXCLUDES, named so the exclusions are assertable (ADR-032 clause 5). Every member here owes a NEGATIVE vector in vectors/operator-profile/: a program naming an excluded construct must be REFUSED AT PARSE TIME, and a concept that accepts it fails the row. Accepting MORE than the profile fails conformance just as squarely as accepting less.",
+      "required": ["plugins", "parse_time_module_loading", "effect_sinks", "command_library"],
+      "properties": {
+        "plugins": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The nu-plugin protocol and every plugin-registry construct are outside the profile — a plugin is a foreign process with its own effect surface, which is what ADR-019 kept at arm's length and what Purser (PRD #1 §5.5.1) remains the gated path for.",
+          "required": ["excluded_constructs", "disposition", "gated_path"],
+          "properties": {
+            "excluded_constructs": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "disposition": { "const": "refuse-at-parse" },
+            "gated_path": { "type": "string" }
+          }
+        },
+        "parse_time_module_loading": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "ADR-031's NAMED FALSIFIER, excluded as a LANGUAGE FEATURE rather than as a sink, because that is what it is: the module loader resolves use/overlay use AT PARSE TIME, so a module path executes on-disk code before evaluation begins and before any effect broker can see it. `use /path/mod.nu` ran arbitrary on-disk code even in a fully OS-off probe.",
+          "required": ["withheld_keywords", "disposition", "mechanism", "future_admission"],
+          "properties": {
+            "withheld_keywords": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1,
+              "description": "Every parse-time loading spelling — use, overlay use, overlay new, overlay hide, source, source-env, module <path>, export use, export module, run — withheld from the registered command set, each with its own negative vector. Withholding the keywords is one of the two halves; the other is the virtual-path resolver."
+            },
+            "disposition": { "const": "refuse-at-parse" },
+            "mechanism": {
+              "type": "string",
+              "description": "How the exclusion is IMPLEMENTED rather than merely declared: withhold Use/Overlay* from the registered command set AND serve any module text through a virtual path (StateWorkingSet::add_virtual_path), so the loader has no filesystem to reach. C1's obligation is to demonstrate a NEGATIVE property — that the construct is ABSENT, not merely unused — which is asserted by the negative vectors and by Touchstone family E's escape probes, never by inspection of the embed's configuration."
+            },
+            "future_admission": {
+              "type": "string",
+              "description": "If a later profile version admits module composition it does so ONLY over a virtual-path resolver serving module text from a brokered, in-memory namespace — never from the filesystem."
+            }
+          }
+        },
+        "effect_sinks": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "^external invocation, open, save, http, sqlite, and the environment- and process-mutating commands are NOT LANGUAGE. A profile version that admits an external call fixes only how it is SPELLED, and that the spelling resolves to a brokered, capability-typed request (ADR-029 clause 6), never to a direct sink; operator.profile.v1 admits none (spelling_is_in_profile false).",
+          "required": ["excluded_sinks", "spelling_is_in_profile", "resolves_to", "runtime_violation_family"],
+          "properties": {
+            "excluded_sinks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["construct", "brokered_capability"],
+                "properties": {
+                  "construct": { "type": "string" },
+                  "brokered_capability": {
+                    "anyOf": [
+                      { "$ref": "capability.v1.json" },
+                      { "type": "null" }
+                    ],
+                    "description": "The capability.v1 verb the brokered request carries (§5.4). null where the construct has no brokered form in this version and is simply refused."
+                  },
+                  "notes": { "type": "string" }
+                }
+              }
+            },
+            "spelling_is_in_profile": {
+              "type": "boolean",
+              "description": "Whether this profile version has an in-profile (brokered) external-call spelling. When true the SPELLING is profile-governed so a Smart Script's external calls are portable; the SINK never is. false in operator.profile.v1: every external spelling (^cmd and bare externals) is refused at parse, and brokered externals arrive in a later version."
+            },
+            "resolves_to": {
+              "const": "brokered-capability-typed-request",
+              "description": "Never a direct sink. Compile-time absence is the membrane: at default-features = false every OS / network / sqlite sink is absent at compile time and external calls fail closed (RunExternalNotFound)."
+            },
+            "runtime_violation_family": {
+              "const": "E",
+              "description": "A conforming implementation whose PARSER accepts the spelling but whose RUNTIME reaches the OS without a SeraphToken fails Touchstone family E, not family C. The two failures are kept distinct on purpose."
+            }
+          }
+        },
+        "command_library": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The profile is the LANGUAGE, not the built-in command set. Command availability is PRD #1 §5.2.8's surface and each concept's own matter, so a Smart Script's portability claim is scoped to THE PROFILE.",
+          "required": ["in_profile", "owed"],
+          "properties": {
+            "in_profile": {
+              "type": "boolean",
+              "const": false
+            },
+            "owed": {
+              "type": "string",
+              "description": "A named portable core-command annex is RECORDED AS OWED before M4 grades a non-C1 Smart Script — not asserted now."
+            }
+          }
+        }
+      }
+    },
+    "conformance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The binding between this document and the corpus that decides it. 'Nu-compatible' is decided by a TEST RUN, not by a reviewer comparing prose.",
+      "required": ["oracle", "vector_schema", "families", "claim_rule", "reporting"],
+      "properties": {
+        "oracle": {
+          "const": "vectors/operator-profile/",
+          "description": "Distinct from vectors/operator/, the §5.2.3 DISPATCH corpus: that one fixes WHICH REGISTER a line reaches, resolved from the first token alone; this one fixes WHAT THE LINE MEANS once the bare register has it."
+        },
+        "vector_schema": {
+          "const": "operator_profile_vector.v1",
+          "description": "Corpus infrastructure, per the hashline_vector/beehive_vector precedent — it validates the fixtures, so it takes no §4 registry row of its own."
+        },
+        "families": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "The Touchstone families that assert the corpus. The family assignment's normative home is Majestic-Conformance-Harness.texi, in lockstep, not here."
+        },
+        "claim_rule": {
+          "type": "string",
+          "const": "A concept claiming Nu-compatibility MUST pass the whole corpus, for every profile version it declares; accepting MORE than the profile fails the claim as squarely as accepting less.",
+          "description": "A failing vector is a failing claim."
+        },
+        "reporting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["while_incomplete", "phasing"],
+          "properties": {
+            "while_incomplete": {
+              "const": "pending",
+              "description": "Deferred, recorded debt reports pending — NEVER a silent pass (the vectors/loran and early-hashline precedent)."
+            },
+            "phasing": {
+              "const": "advisory-before-blocking",
+              "description": "Exactly as ADR-028's harnesses phase."
+            }
+          }
+        }
+      }
+    }
+  }
+}

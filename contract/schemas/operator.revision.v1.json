@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator.revision.v1.json",
+  "title": "operator.revision.v1",
+  "description": "A staged source revision of an Operator Smart Script — immutable, parented, and validated before it can be activated (Majestic-Contract-Schemas §5.25; PRD #1 §5.2.8; ADR-030). The staleness discipline is murmuration.workflow.patch.v1's expected_revision rule at document granularity, deliberately reused rather than re-invented: a patch whose expected_base no longer matches is rejected, never applied over newer AI or human edits. A rewrite changes executable logic only — it cannot alter the policy, the approval records, the audit chain, or the run's authorized scope. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "revision_id", "parent_revision", "expected_base", "patch_digest", "intent", "proposed_by", "state", "validation"],
+  "properties": {
+    "run_id": { "type": "string" },
+    "revision_id": { "type": "string", "description": "BLAKE3 of the staged source (content-addressed)." },
+    "parent_revision": { "type": "string" },
+    "expected_base": { "type": "string", "description": "The base the patch was generated against. A mismatch is a rejection — never an overwrite of newer AI or human edits." },
+    "patch_digest": { "type": "string", "description": "CAS digest of the patch, not the patch text." },
+    "intent": { "type": "string", "description": "The intended effect, in the proposer's words." },
+    "proposed_by": { "enum": ["agent", "user"] },
+    "state": { "enum": ["staged", "rejected", "validated", "activated", "retained", "superseded"] },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Validation is evidence, not proof. Declared checks run under the SAME OR NARROWER authority as the run: tests have effects of their own and are gated exactly as any other effect is.",
+      "required": ["parsed", "interface_compatible", "checks", "capabilities_requested", "ts"],
+      "properties": {
+        "parsed": { "type": "boolean" },
+        "interface_compatible": { "type": "boolean", "description": "Interface and state-schema compatibility; a changed state schema requires a validated migration or a restart from a compatible checkpoint." },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "verdict"],
+            "properties": {
+              "name": { "type": "string" },
+              "verdict": { "enum": ["pass", "fail", "skip"] }
+            }
+          }
+        },
+        "capabilities_requested": { "type": "array", "items": { "$ref": "capability.v1.json" }, "description": "Must be a subset of operator.run.v1.contract.capabilities. A capability outside the ceiling is a rejection, never an expansion." },
+        "ts": { "type": "string", "format": "date-time" }
+      }
+    },
+    "activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Activation happens at a managed step boundary, never halfway through an executing step; the accepted revision and a compatible checkpoint are committed together and the transition is logged durably.",
+      "required": ["at_step_boundary", "checkpoint_ref", "decision_id", "ts"],
+      "properties": {
+        "at_step_boundary": { "type": "string" },
+        "checkpoint_ref": { "type": "string", "description": "beehive.checkpoint.v1 (§5.16) — no second checkpoint shape is minted." },
+        "decision_id": { "type": "string", "description": "The seraph.decision.v1 the activation chained to." },
+        "ts": { "type": "string", "format": "date-time" }
+      }
+    },
+    "rejected_reason": { "type": "string" }
+  }
+}

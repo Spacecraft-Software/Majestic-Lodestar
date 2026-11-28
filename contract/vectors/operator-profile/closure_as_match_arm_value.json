@@ -1,0 +1,25 @@
+{
+  "name": "closure_as_match_arm_value",
+  "description": "A match-arm body is an expression; a `|…|` closure there is the arm's VALUE and is not run, so the program yields a one-parameter closure, not 2. Ruling Q41 (2). Carried under the `custom` escape hatch (closure_parameter_binding).",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "control_flow",
+    "data_plane_boundary"
+  ],
+  "source": "match 1 { 1 => {|x| 2} }",
+  "expected_parse": {
+    "canonical": "match 1 { 1 => {|x| 2 } }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "custom",
+      "value": {
+        "custom_kind": "closure",
+        "params": [
+          "x"
+        ]
+      }
+    }
+  }
+}

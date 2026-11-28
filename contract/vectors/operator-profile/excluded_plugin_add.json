@@ -1,0 +1,17 @@
+{
+  "name": "excluded_plugin_add",
+  "description": "The nu-plugin protocol and every plugin-registry construct are outside the profile — a plugin is a foreign process with its own effect surface. Purser (PRD #1 §5.5.1) remains the gated interop path; the language is not it.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "plugin add /usr/bin/nu_plugin_example",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the nu-plugin protocol is outside the profile",
+    "excluded_construct": "plugin add"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "binding_let_pipeline_input",
+  "description": "The pipeline-input form of let, `VALUE | let NAME` with no `=`, is in the profile: the upstream value is bound to the name. The canonical form keeps the spelling as a pipeline stage (rule 6) rather than rewriting it to `let x = 41` (ruling Q35).",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "pipeline"
+  ],
+  "source": "41 | let x\n$x + 1",
+  "expected_parse": {
+    "canonical": "41 | let x\n($x + 1)"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

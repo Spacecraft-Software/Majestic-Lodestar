@@ -1,0 +1,68 @@
+{
+  "name": "session_fork_parentage",
+  "description": "Fork at turn 2 of a 3-turn session: the child records parentage {parent_session_id, forked_at_turn: 2} and starts at head_turn 2; after the harness appends a divergent synthetic turn to the child, the parent store is byte-identical (a fork never mutates its parent). M2 substrate vector (synthetic, ungoverned). Digests are real BLAKE3 constants over declared canonical bytes (see fixture.digest_rule).",
+  "check": "f-fork-isolation",
+  "fixture": {
+    "sessions": [
+      {
+        "session_id": "S-fork-1",
+        "parent_session_id": null,
+        "forked_at_turn": null,
+        "created_ts": "2026-07-20T00:00:00Z",
+        "frontend": "gerty",
+        "memory_refs": [],
+        "budget": {
+          "max_tokens": null,
+          "max_cost": null,
+          "max_wall_clock_ms": null,
+          "max_turns": null
+        },
+        "usage": {
+          "tokens": 300,
+          "cost": 0,
+          "turns": 3,
+          "wall_clock_ms": 900
+        },
+        "status": "active",
+        "head_turn": 3
+      }
+    ],
+    "parent_store_digest": "8971a232dc4a8f79e4348eecfeae0e2b8b07ff9f87e144dc48730ec1ff53a22c",
+    "digest_rule": "parent_store_digest = BLAKE3 over the canonical JSON of fixture.sessions[0] — UTF-8, sorted keys, separators (',',':'), no trailing newline."
+  },
+  "ops": [
+    {
+      "verb": "session.fork",
+      "args": {
+        "session_id": "S-fork-1",
+        "at_turn": 2
+      }
+    },
+    {
+      "verb": "harness.turn.append",
+      "args": {
+        "session_id": "<forked>",
+        "kind": "user",
+        "text": "divergent turn"
+      }
+    },
+    {
+      "verb": "session.get",
+      "args": {
+        "session_id": "S-fork-1"
+      }
+    }
+  ],
+  "expect": {
+    "child": {
+      "parent_session_id": "S-fork-1",
+      "forked_at_turn": 2,
+      "head_turn_after_append": 3
+    },
+    "parent": {
+      "head_turn": 3,
+      "status": "active",
+      "store_digest_unchanged": true
+    }
+  }
+}

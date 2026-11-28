@@ -1,0 +1,11 @@
+{
+  "name": "endings_only_difference_is_no_change",
+  "description": "An output that differs from the input only in its line endings is no change; the preview says in one line that the endings differ.",
+  "input": "a\r\nb\r\n",
+  "program": "{ sub(/\\r$/, \"\"); print }",
+  "expect": {
+    "text": "a\r\nb\r\n",
+    "changed": false,
+    "endings_differ": true
+  }
+}

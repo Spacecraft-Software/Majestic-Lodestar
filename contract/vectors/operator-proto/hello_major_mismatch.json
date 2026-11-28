@@ -1,0 +1,32 @@
+{
+  "name": "hello_major_mismatch",
+  "description": "The host speaks major 2 only.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "pre-hello",
+  "frame": {
+    "id": 1,
+    "command": "hello",
+    "params": {
+      "protocol": {
+        "major": 2,
+        "minors": [
+          0
+        ]
+      },
+      "client": {
+        "name": "mj",
+        "version": "0.1.0"
+      },
+      "relay": false
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.version.unsupported",
+      "closes": true,
+      "schema_invalid": false
+    },
+    "note": "A protocol major is a build mismatch: the error's hint names both versions and says to install matching mj and mjsh (not mj migrate, which is for Frozen-format changes)."
+  }
+}

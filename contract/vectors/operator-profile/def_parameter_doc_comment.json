@@ -1,0 +1,19 @@
+{
+  "name": "def_parameter_doc_comment",
+  "description": "A `#` doc comment on a parameter is admitted (ruling Q58) and, like every comment, is removed by canonical-form rule R1; the newline-separated parameters are joined by `, ` (ruling Q44).",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions",
+    "grammar"
+  ],
+  "source": "def f [\n  a: int # the first\n  b: int # the second\n] { $a + $b }\nf 40 2",
+  "expected_parse": {
+    "canonical": "def f [a: int, b: int] { ($a + $b) }\nf 40 2"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

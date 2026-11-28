@@ -1,0 +1,20 @@
+{
+  "name": "ai_relay_response",
+  "description": "The host accepts the relayed line.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "setup": [
+    "relay request e-1 in flight from the engine"
+  ],
+  "frame": {
+    "id": "e-1",
+    "data": {
+      "accepted": true
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "The host's answer to the engine's relay request, correlated by the engine's id."
+  }
+}

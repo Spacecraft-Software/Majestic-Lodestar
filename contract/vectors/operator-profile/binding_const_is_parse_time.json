@@ -1,0 +1,19 @@
+{
+  "name": "binding_const_is_parse_time",
+  "description": "A const is resolved at parse time. That property is exactly what the module-loader exclusion bounds: a parse-time construct must have no filesystem to reach.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings",
+    "operators"
+  ],
+  "source": "const K = 7\n$K * 6",
+  "expected_parse": {
+    "canonical": "const K = 7\n($K * 6)"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 42
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "hello_minor_skew",
+  "description": "The host offers minors 0 and 3.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "pre-hello",
+  "frame": {
+    "id": 1,
+    "command": "hello",
+    "params": {
+      "protocol": {
+        "major": 1,
+        "minors": [
+          0,
+          3
+        ]
+      },
+      "client": {
+        "name": "mj",
+        "version": "0.1.0"
+      },
+      "relay": false
+    }
+  },
+  "expect": {
+    "accept": true,
+    "note": "The engine speaks minor 0 only: it negotiates minor 0 and names the skew in metadata.warnings; skew is a diagnostic, never a refusal (PRD #1 §5.15)."
+  }
+}

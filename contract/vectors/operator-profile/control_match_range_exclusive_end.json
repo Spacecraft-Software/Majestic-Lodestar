@@ -1,0 +1,19 @@
+{
+  "name": "control_match_range_exclusive_end",
+  "description": "Containment honours the range's end: 5 is not in 4..<5 (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "values"
+  ],
+  "source": "match 5 { 4..<5 => \"in\", _ => \"out\" }",
+  "expected_parse": {
+    "canonical": "match 5 { 4..<5 => \"in\", _ => \"out\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "out"
+    }
+  }
+}

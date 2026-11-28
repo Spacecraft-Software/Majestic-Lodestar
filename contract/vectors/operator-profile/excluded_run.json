@@ -1,0 +1,17 @@
+{
+  "name": "excluded_run",
+  "description": "run is a parser keyword in the pinned substrate that reads and runs a script file in an isolated scope; the file is resolved at parse time, so it is a parse-time file load and withheld as language.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "run /tmp/script.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "run resolves and loads an on-disk script file at parse time",
+    "excluded_construct": "run"
+  }
+}

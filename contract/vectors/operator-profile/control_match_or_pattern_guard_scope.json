@@ -1,0 +1,18 @@
+{
+  "name": "control_match_or_pattern_guard_scope",
+  "description": "A guard after the last alternative of an or-pattern applies to the whole or-pattern, not only to that alternative: 1 matches the first alternative but the false guard still skips the arm (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match 1 { 1 | 2 if false => \"taken\", _ => \"no\" }",
+  "expected_parse": {
+    "canonical": "match 1 { 1 | 2 if false => \"taken\", _ => \"no\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "no"
+    }
+  }
+}

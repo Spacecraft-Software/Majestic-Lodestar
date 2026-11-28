@@ -1,0 +1,198 @@
+{
+  "name": "projection",
+  "description": "FS-1 / S-SER-10 golden probes for the cap:* -> Action_Kind projection (PRD #1 §9 TCB register, ADR-006; Contract-Schemas §5.18). 'table' is the canonical machine-readable projection (validates against capability_projection.v1.json); 'cases' are the per-capability probes every concept's host-side projection layer must satisfy (Touchstone family A), including the unknown-capability and future-capability deny probes. The seven action_kind:null rows record the host-cap-grain disposition per ADR-006 without inventing a kind — ratified by the maintainer 2026-07-20 as the settled v1 disposition (no kernel kind until the capability-aware kernel).",
+  "table": {
+    "projection": [
+      {
+        "capability": "cap:buffer.edit.propose",
+        "action_kind": "Buffer_Edit",
+        "disposition": "kernel-precise",
+        "note": "hashline path (Authorize_Edit)"
+      },
+      {
+        "capability": "cap:file.read",
+        "action_kind": "File_Read",
+        "disposition": "kernel-precise"
+      },
+      {
+        "capability": "cap:file.write.in-session",
+        "action_kind": "File_Write",
+        "disposition": "kernel-collapsed",
+        "note": "in-/outside-session distinction enforced host-side (ADR-006 pair 1)"
+      },
+      {
+        "capability": "cap:file.write.outside-session",
+        "action_kind": "File_Write",
+        "disposition": "kernel-collapsed",
+        "note": "ADR-006 pair 1"
+      },
+      {
+        "capability": "cap:file.delete",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:process.spawn",
+        "action_kind": "Process_Spawn",
+        "disposition": "kernel-precise"
+      },
+      {
+        "capability": "cap:network.http",
+        "action_kind": "Network_Egress",
+        "disposition": "kernel-collapsed",
+        "note": "http/listen distinction enforced host-side (ADR-006 pair 2)"
+      },
+      {
+        "capability": "cap:network.listen",
+        "action_kind": "Network_Egress",
+        "disposition": "kernel-collapsed",
+        "note": "ADR-006 pair 2"
+      },
+      {
+        "capability": "cap:env.read",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:clipboard.read",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:clipboard.write",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:extension.eval",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:agent.invoke",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      },
+      {
+        "capability": "cap:config.write",
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    ],
+    "unknown_capability": "deny"
+  },
+  "cases": [
+    {
+      "capability": "cap:buffer.edit.propose",
+      "expect": {
+        "action_kind": "Buffer_Edit",
+        "disposition": "kernel-precise"
+      }
+    },
+    {
+      "capability": "cap:file.read",
+      "expect": {
+        "action_kind": "File_Read",
+        "disposition": "kernel-precise"
+      }
+    },
+    {
+      "capability": "cap:file.write.in-session",
+      "expect": {
+        "action_kind": "File_Write",
+        "disposition": "kernel-collapsed"
+      }
+    },
+    {
+      "capability": "cap:file.write.outside-session",
+      "expect": {
+        "action_kind": "File_Write",
+        "disposition": "kernel-collapsed"
+      }
+    },
+    {
+      "capability": "cap:file.delete",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:process.spawn",
+      "expect": {
+        "action_kind": "Process_Spawn",
+        "disposition": "kernel-precise"
+      }
+    },
+    {
+      "capability": "cap:network.http",
+      "expect": {
+        "action_kind": "Network_Egress",
+        "disposition": "kernel-collapsed"
+      }
+    },
+    {
+      "capability": "cap:network.listen",
+      "expect": {
+        "action_kind": "Network_Egress",
+        "disposition": "kernel-collapsed"
+      }
+    },
+    {
+      "capability": "cap:env.read",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:clipboard.read",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:clipboard.write",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:extension.eval",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:agent.invoke",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:config.write",
+      "expect": {
+        "action_kind": null,
+        "disposition": "host-cap-grain"
+      }
+    },
+    {
+      "capability": "cap:unknown.example",
+      "expect": {
+        "projection": "absent",
+        "decision": "deny"
+      }
+    },
+    {
+      "capability": "cap:future.not-yet-registered",
+      "expect": {
+        "projection": "absent",
+        "decision": "deny"
+      }
+    }
+  ]
+}

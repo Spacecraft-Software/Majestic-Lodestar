@@ -1,0 +1,16 @@
+{
+  "name": "binding_let_is_immutable",
+  "description": "A let binding is not reassignable, and the refusal is at PARSE time — observable without running the program. Pinning the stage matters as much as pinning the refusal.",
+  "profile_version": "v1",
+  "coverage": [
+    "bindings"
+  ],
+  "source": "let x = 1\n$x = 2",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.binding.immutable",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "assignment to a let binding"
+  }
+}

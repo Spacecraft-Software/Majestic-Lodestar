@@ -1,0 +1,27 @@
+{
+  "name": "cellpath_quoted_member",
+  "description": "Quoted member steps, double- and single-quoted, select a key spelled with any characters (ruling Q31); the canonical form keeps the path's source bytes (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "cell_path"
+  ],
+  "source": "let x = {\"b c\": 1}\n[$x.\"b c\", $x.'b c']",
+  "expected_parse": {
+    "canonical": "let x = {\"b c\": 1}\n[$x.\"b c\", $x.'b c']"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "int",
+          "value": 1
+        },
+        {
+          "kind": "int",
+          "value": 1
+        }
+      ]
+    }
+  }
+}

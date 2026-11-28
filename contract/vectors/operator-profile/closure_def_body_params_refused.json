@@ -1,0 +1,17 @@
+{
+  "name": "closure_def_body_params_refused",
+  "description": "The body of def is a block position: a def declares its parameters in its signature only, and a `|…|` parameter list on its body is refused at parse — never silently dropped, as a canonicalizer that renders the body as a block would. Ruling Q41 (3).",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "definitions"
+  ],
+  "source": "def f [] {|x| 1}\nf",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.closures.block_required",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "closure supplied where the grammar requires a block"
+  }
+}

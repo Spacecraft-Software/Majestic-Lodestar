@@ -1,0 +1,19 @@
+{
+  "name": "insert_at_point_bias",
+  "description": "Insertion exactly at two coincident anchors: the before-biased anchor (a selection start) stays put; the after-biased anchor (a cursor) moves past the inserted text (PRD #1 §5.12 marker semantics).",
+  "buffer": "alpha\nbeta\ngamma",
+  "anchors": [
+    { "id": "selection-start", "offset": 6, "bias": "before" },
+    { "id": "cursor", "offset": 6, "bias": "after" }
+  ],
+  "edits": [
+    { "start": 6, "removed": "", "inserted": ">> " }
+  ],
+  "expect": {
+    "text": "alpha\n>> beta\ngamma",
+    "anchors": [
+      { "id": "selection-start", "offset": 6 },
+      { "id": "cursor", "offset": 9 }
+    ]
+  }
+}

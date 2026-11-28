@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/failure_class.v1.json",
+  "title": "failure_class.v1",
+  "description": "The F0..F7 failure taxonomy (Majestic-Contract-Schemas §5.5; semantics fixed by PRD #1 §5.9). A single closed string enum — the shared machine handle that error_envelope.v1.class and the adapter fault.inject command reference. Stability: Stable (additive by minor version).",
+  "$comment": "F0 recoverable extension error (contained; extension disabled, editor continues). F1 agent/tool/provider failure (Architect degrades; editing unaffected, §9). F2 config error (safe mode, §5.10; last-good or defaults; never a failure to launch). F3 component crash — LSP/terminal/file-watcher (restart or degrade; buffer survives). F4 renderer crash (fall back to the lower tier, Nova->Penumbra; editing continues). F5 core/buffer corruption (journal recovery, §5.3; bounded loss per the concept's floor). F6 Seraph/policy-engine failure (fail CLOSED — no agent side effects — editor continues, §9). F7 whole-process death (journal replay on restart; crash-loop guard falls back to safe mode).",
+  "type": "string",
+  "enum": ["F0", "F1", "F2", "F3", "F4", "F5", "F6", "F7"]
+}

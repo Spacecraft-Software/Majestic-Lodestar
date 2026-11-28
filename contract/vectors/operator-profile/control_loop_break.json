@@ -1,0 +1,20 @@
+{
+  "name": "control_loop_break",
+  "description": "loop runs its block until break, which exits the innermost loop rather than the enclosing scope; loop is a statement and the trailing $i is the program's value (ruling Q18).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "grammar",
+    "bindings"
+  ],
+  "source": "mut i = 0\nloop {\n  if $i >= 2 { break }\n  $i = $i + 1\n}\n$i",
+  "expected_parse": {
+    "canonical": "mut i = 0\nloop { if ($i >= 2) { break }\n$i = ($i + 1) }\n$i"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 2
+    }
+  }
+}

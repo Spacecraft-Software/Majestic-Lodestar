@@ -1,0 +1,19 @@
+{
+  "name": "control_match_newline_arms",
+  "description": "Match arms may be separated by a newline instead of a comma; the canonical form joins them with ', ' whichever separator the source used (Rulings Q67).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow",
+    "grammar"
+  ],
+  "source": "match 2 {\n  1 => \"a\"\n  2 => \"b\"\n}",
+  "expected_parse": {
+    "canonical": "match 2 { 1 => \"a\", 2 => \"b\" }"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "b"
+    }
+  }
+}

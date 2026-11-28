@@ -1,0 +1,16 @@
+{
+  "name": "def_annotation_unknown_type",
+  "description": "An annotation naming no type at all is refused at parse with the same code as a real-but-unadmitted one, naming the type (ruling Q48) -- not the generic parse error.",
+  "profile_version": "v1",
+  "coverage": [
+    "definitions"
+  ],
+  "source": "def f [x: frob] { $x }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.def.type_unadmitted",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "annotation type frob is not admitted in operator.profile.v1"
+  }
+}

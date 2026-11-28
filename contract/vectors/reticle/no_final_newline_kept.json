@@ -1,0 +1,11 @@
+{
+  "name": "no_final_newline_kept",
+  "description": "A file with no final newline keeps none, although every print ends with ORS (as GNU sed -i keeps a missing final newline). The output's final LF is an ending the file lacks, so the preview carries its one-line note.",
+  "input": "a\nb",
+  "program": "{ sub(/b/, \"c\"); print }",
+  "expect": {
+    "text": "a\nc",
+    "changed": true,
+    "endings_differ": true
+  }
+}

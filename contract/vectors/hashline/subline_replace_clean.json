@@ -1,0 +1,14 @@
+{
+  "name": "subline_replace_clean",
+  "description": "A clean sub-line replace (col_range, S-HASH-1 §4 v1.11.0): the write is narrowed to byte range [6,10) of line 1 ('beta'), the cited tag verifies the entire current line, and only the range is rewritten.",
+  "buffer": "alpha beta gamma\ndelta",
+  "snapshot": { "buffer_id": "subline_replace_clean", "generation": 0, "ts": "2026-08-17T00:00:00Z" },
+  "listing": [
+    "1:7eca4437c9fc  alpha beta gamma",
+    "2:b8cb547adb4b  delta"
+  ],
+  "edit_set": [
+    { "op": "replace", "ref": "1:7eca4437c9fc", "text": "BETA", "col_range": [6, 10] }
+  ],
+  "expect": { "result": "applied", "text": "alpha BETA gamma\ndelta" }
+}

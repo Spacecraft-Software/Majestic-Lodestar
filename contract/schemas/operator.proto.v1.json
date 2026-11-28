@@ -1,0 +1,882 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/operator.proto.v1.json",
+  "title": "operator.proto.v1",
+  "description": "The Operator wire protocol: one frame of the structured session protocol mj speaks to an mjsh engine (Majestic-Contract-Schemas §5.27; PRD #1 §5.2.8, §6.6, §6.10). Transport: at M1 an inherited AF_UNIX SOCK_STREAM socket pair as mjsh's standard input (mjsh --proto); at M2 the same frames on the §5.15 daemon socket. Framing: newline-delimited JSON — one UTF-8 JSON object per line, terminated by LF, no BOM, at most 1 MiB including the LF; a duplicate object key at any depth and nesting of 128 levels or more (a frame nests at most 127) are framing faults too; a framing fault is answered with an error frame whose id is null and the connection is closed, while a schema fault is answered on the request's id and the connection continues. Three frame kinds, told apart by their top-level key: a request {id, command, params}, a response {id, metadata?, data} or {id, error}, and an event {event, session_id, seq, data}. Stability: Experimental until the WP2 implementation passes vectors/operator-proto/ (then Stable, additive by minor version).",
+  "$comment": "The protocol version is negotiated in hello as {major, minor}; this document is major 1, minor 0. A peer sends only the fields its negotiated minor defines, so additionalProperties:false holds across minor skew. The error codes of the proto.* set are listed in $defs.proto_error_code; error_envelope.v1 keeps `code` a free string, so the list is normative here, not in the envelope.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/error_response"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "frame_id": {
+      "description": "Correlates a response with its request. Unique per sender among that sender's in-flight requests; responses are matched within each direction.",
+      "type": [
+        "integer",
+        "string"
+      ],
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "block_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "register": {
+      "description": "Where the line was typed to go: the §5.2.3 register, decided from the first token alone.",
+      "enum": [
+        "bare",
+        "internal",
+        "ai",
+        "elevated"
+      ]
+    },
+    "route": {
+      "description": "The executor a line reaches. `external` is the §6.6 PTY-child fallback and never travels on this wire; it is listed so the vocabulary has one home (Operator finding 16).",
+      "enum": [
+        "engine",
+        "internal",
+        "ai",
+        "elevated",
+        "external"
+      ]
+    },
+    "proto_error_code": {
+      "description": "The closed wire-level error set, beside the shell-level sh.* set. Additions are a PRD #1 amendment. Framing faults (proto.frame.*) close the connection; the rest do not, except proto.version.unsupported and proto.sequence.",
+      "enum": [
+        "proto.frame.malformed",
+        "proto.frame.oversize",
+        "proto.frame.encoding",
+        "proto.version.unsupported",
+        "proto.sequence",
+        "proto.command.unknown",
+        "proto.params.invalid",
+        "proto.id.duplicate",
+        "proto.session.unknown",
+        "proto.block.unknown",
+        "proto.busy"
+      ]
+    },
+    "protocol_version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "major",
+        "minor"
+      ],
+      "properties": {
+        "major": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "command",
+        "params"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/frame_id"
+        },
+        "command": {
+          "enum": [
+            "hello",
+            "op.session.open",
+            "op.session.close",
+            "op.submit",
+            "op.cancel",
+            "op.ai.relay"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "hello"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_hello"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "op.session.open"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_session_open"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "op.session.close"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_session_close"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "op.submit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_submit"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "op.cancel"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_cancel"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "const": "op.ai.relay"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/params_ai_relay"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "params_hello": {
+      "description": "The first frame the host sends; anything before it, or a second hello, is proto.sequence and closes. The host offers one major and the minors it speaks; the engine answers with the negotiated version (the highest common minor) or proto.version.unsupported (major mismatch: close; the hint names both builds' versions and says to install matching mj and mjsh — a protocol major is a build mismatch, not a Frozen-format change, so §5.15's mj migrate does not apply).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "client",
+        "relay"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "major",
+            "minors"
+          ],
+          "properties": {
+            "major": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minors": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        },
+        "client": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "relay": {
+          "type": "boolean",
+          "description": "Whether the host will accept op.ai.relay requests. false: an ai-route line reaching the engine finishes refused with sh.daemon.unavailable."
+        }
+      }
+    },
+    "params_session_open": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_version"
+      ],
+      "properties": {
+        "profile_version": {
+          "type": "string",
+          "description": "An operator.profile version the engine declared in hello; an unaccepted one is refused with proto.params.invalid naming the version."
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "env_overlay": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "params_session_close": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/session_id"
+        }
+      }
+    },
+    "params_submit": {
+      "description": "One submitted line. The response IS the first engine acknowledgement (PRD #1 §7: ≤ 2 ms p99). request_id is the idempotency key: a replay returns the same block_id and never runs the line twice.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "request_id",
+        "line",
+        "origin"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/session_id"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "line": {
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "user",
+            "agent"
+          ],
+          "description": "Who typed the line, as asserted by the host. Not a credential (an open clarification records its weight under a compromised host)."
+        }
+      }
+    },
+    "params_cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "block_id"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/session_id"
+        },
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        }
+      }
+    },
+    "params_ai_relay": {
+      "description": "Engine to host: an ai-route line reached the engine and the host declared relay:true. The host answers {accepted}.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "block_id",
+        "line",
+        "origin"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/session_id"
+        },
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        },
+        "line": {
+          "type": "string",
+          "description": "The prompt: the typed line after its register keyword or alias (`ai`, `>>>`, `@ai`, `@gerty`, `:ai`) and the whitespace that follows it."
+        },
+        "origin": {
+          "enum": [
+            "user",
+            "agent"
+          ]
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "data"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/frame_id"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "$ref": "#/$defs/protocol_version"
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Diagnostics, e.g. minor-version skew (§5.15: skew is a diagnostic, never a refusal)."
+            }
+          }
+        },
+        "data": {
+          "description": "The command's result. hello: $defs.data_hello; op.session.open: {session_id}; op.submit: {block_id, route}; op.session.close / op.cancel: {}; op.ai.relay: {accepted}.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/data_hello"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "session_id"
+              ],
+              "properties": {
+                "session_id": {
+                  "$ref": "#/$defs/session_id"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "block_id",
+                "route"
+              ],
+              "properties": {
+                "block_id": {
+                  "$ref": "#/$defs/block_id"
+                },
+                "route": {
+                  "$ref": "#/$defs/route"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "accepted"
+              ],
+              "properties": {
+                "accepted": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "maxProperties": 0
+            }
+          ]
+        }
+      }
+    },
+    "data_hello": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "declared",
+        "limits"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol_version"
+        },
+        "declared": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shell"
+          ],
+          "properties": {
+            "shell": {
+              "description": "The declared.shell block of Conformance-Harness §4, as hello already carries it on the adapter surface.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "link",
+                "profile_versions",
+                "posix_passthrough",
+                "login_bootstrap"
+              ],
+              "properties": {
+                "link": {
+                  "enum": [
+                    "out-of-process",
+                    "in-process"
+                  ]
+                },
+                "profile_versions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "posix_passthrough": {
+                  "type": "boolean"
+                },
+                "login_bootstrap": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_frame_bytes",
+            "max_inflight"
+          ],
+          "properties": {
+            "max_frame_bytes": {
+              "const": 1048576,
+              "description": "1 MiB including the LF. Fixed in minor 0; whether it may be negotiated upward is an open clarification."
+            },
+            "max_inflight": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Requests the engine accepts before answering proto.busy (64 in minor 0)."
+            }
+          }
+        }
+      }
+    },
+    "error_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "error"
+      ],
+      "properties": {
+        "id": {
+          "description": "The failed request's id; null for a framing fault, where no id could be read, and for the refusal of an id-less frame (an event sent before hello); the connection then closes.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/frame_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "$ref": "error_envelope.v1.json"
+        }
+      }
+    },
+    "event": {
+      "description": "Engine to host, unsolicited. seq is monotonic per session from 1; a hole is always announced by op.gap, never silent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "session_id",
+        "seq",
+        "data"
+      ],
+      "properties": {
+        "event": {
+          "enum": [
+            "op.block.started",
+            "op.block.output",
+            "op.block.value",
+            "op.block.finished",
+            "op.gap",
+            "op.session.closed"
+          ]
+        },
+        "session_id": {
+          "$ref": "#/$defs/session_id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.block.started"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_block_started"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.block.output"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_block_output"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.block.value"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_block_value"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.block.finished"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_block_finished"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.gap"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_gap"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "op.session.closed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/data_session_closed"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "data_block_started": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block_id",
+        "request_id",
+        "register",
+        "route"
+      ],
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "register": {
+          "$ref": "#/$defs/register"
+        },
+        "route": {
+          "$ref": "#/$defs/route"
+        }
+      }
+    },
+    "data_block_output": {
+      "description": "Child output. Valid UTF-8 travels as text; anything else as bytes_b64, never raw.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block_id",
+        "stream"
+      ],
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "bytes_b64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "text"
+          ],
+          "not": {
+            "required": [
+              "bytes_b64"
+            ]
+          }
+        },
+        {
+          "required": [
+            "bytes_b64"
+          ],
+          "not": {
+            "required": [
+              "text"
+            ]
+          }
+        }
+      ]
+    },
+    "data_block_value": {
+      "description": "The typed result frame: a data_plane.v1 value, never rendered text. Defined in minor 0; required from M2 (WP3) for every value Touchstone family A(b) grades — at M1 an engine may send only the rendered text on op.block.finished.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block_id",
+        "value"
+      ],
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        },
+        "value": {
+          "$ref": "data_plane.v1.json"
+        }
+      }
+    },
+    "data_block_finished": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block_id",
+        "status",
+        "decisions"
+      ],
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/block_id"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error",
+            "cancelled",
+            "refused"
+          ]
+        },
+        "exit_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "error": {
+          "$ref": "error_envelope.v1.json"
+        },
+        "rendered": {
+          "type": "string",
+          "description": "The engine's rendered text for the block (M1)."
+        },
+        "decisions": {
+          "description": "References to the seraph.decision.v1 records this block's effects produced, by request_id only — never an inlined record, never a token.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "request_id"
+            ],
+            "properties": {
+              "request_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "data_gap": {
+      "description": "Mirrors operator.event.v1's explicit gap: the seq range the engine could not deliver.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from_seq",
+        "to_seq",
+        "reason"
+      ],
+      "properties": {
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "enum": [
+            "spooled",
+            "buffer-overflow"
+          ]
+        }
+      }
+    },
+    "data_session_closed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "requested",
+            "eof",
+            "fault"
+          ]
+        }
+      }
+    }
+  }
+}

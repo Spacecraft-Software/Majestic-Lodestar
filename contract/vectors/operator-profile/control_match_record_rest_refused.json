@@ -1,0 +1,16 @@
+{
+  "name": "control_match_record_rest_refused",
+  "description": "Rest is list-only: a record pattern has no rest form (Rulings Q64).",
+  "profile_version": "v1",
+  "coverage": [
+    "control_flow"
+  ],
+  "source": "match {a: 1} { {a: $x, ..$r} => $x }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.control_flow.pattern_refused",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "a record pattern has no rest form; rest is admitted in list patterns only"
+  }
+}

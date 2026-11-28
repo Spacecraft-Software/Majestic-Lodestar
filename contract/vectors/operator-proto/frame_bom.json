@@ -1,0 +1,15 @@
+{
+  "name": "frame_bom",
+  "description": "A line opening with a byte-order mark.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "raw": "﻿{\"id\":1,\"command\":\"hello\",\"params\":{\"protocol\":{\"major\":1,\"minors\":[0]},\"client\":{\"name\":\"mj\",\"version\":\"0.1.0\"},\"relay\":false}}\n",
+  "expect": {
+    "reject": {
+      "code": "proto.frame.encoding",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

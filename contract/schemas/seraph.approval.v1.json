@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/seraph.approval.v1.json",
+  "title": "seraph.approval.v1",
+  "description": "The approval REQUEST — the preimage of the `approval_hash` that the Frozen seraph.decision.v1 and murmuration.workflow.patch.v1 already carry (Majestic-Contract-Schemas §5.22; PRD #1 §9, §5.2.8; ADR-029/ADR-030). It sits BESIDE the Frozen decision record and never inside it, so registering it changes no Frozen schema and mints no second gate: Seraph remains the one human-decision gate. What is new is that a human decision binds to an immutable action specification, is single-use and expiring, and is re-validated immediately before dispatch against race-resistant handles. Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["request_id", "session_id", "actor", "capability", "action", "args_digest", "reason", "issued_ts", "expires_ts", "single_use", "state"],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier the bound decision's approval_hash covers."
+    },
+    "session_id": {
+      "type": "string",
+      "description": "The seraph.decision.v1 session this request belongs to (§5.3)."
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Optional. The operator.run.v1 run (§5.23) when the request was raised inside a supervised run."
+    },
+    "step_id": { "type": "string", "description": "Optional. The supervised-run step that proposed the action." },
+    "revision_id": { "type": "string", "description": "Optional. The operator.revision.v1 source revision that proposed the action (§5.25)." },
+    "actor": {
+      "type": "string",
+      "description": "agent | tool | extension id — who PROPOSED the action. Never who decides it: agents can inspect an approval's status but cannot answer it with agent credentials."
+    },
+    "capability": { "$ref": "capability.v1.json", "description": "The capability requested (capability.v1, §5.4). No new capability verb is introduced." },
+    "resource": { "type": "string", "description": "Optional. The path/URL/target the capability acts on." },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The IMMUTABLE action specification. Any change to a field here — source revision, executable, arguments, working directory, resolved targets, relevant environment, or validity window — requires a NEW request, never an amendment of this one.",
+      "required": ["resolved_executable", "resolved_args", "cwd", "resolved_targets", "relevant_env_digest", "expected_effects", "uncertain_effects"],
+      "properties": {
+        "resolved_executable": { "type": "string", "description": "The resolved executable, not the spelling the human or agent typed. A renamed binary, a nested interpreter, or a direct filesystem API does not evade the gate by spelling." },
+        "resolved_args": { "type": "array", "items": { "type": "string" }, "description": "The fully expanded argv. Any evaluation needed to resolve it runs under the same controls; substitutions cannot cause effects during inspection." },
+        "cwd": { "type": "string", "description": "The resolved working directory." },
+        "resolved_targets": {
+          "type": "array",
+          "description": "The resolved target resources, each carrying race-resistant handle identity so a symlink swap or filesystem race between preview and execution cannot redirect the approved effect.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "handle_digest"],
+            "properties": {
+              "path": { "type": "string", "description": "The resolved absolute path (the human sees which directory is targeted)." },
+              "handle_digest": { "type": "string", "description": "Digest of the race-resistant handle identity (e.g. device+inode+generation) re-checked immediately before dispatch." }
+            }
+          }
+        },
+        "relevant_env_digest": { "type": "string", "description": "BLAKE3 over the environment values the effect actually reads." },
+        "source_revision": { "type": "string", "description": "Optional. The operator.revision.v1 id of the source that produced the action." },
+        "expected_effects": { "type": "array", "items": { "type": "string" }, "description": "The named effects the action is expected to have." },
+        "uncertain_effects": { "type": "array", "items": { "type": "string" }, "description": "Effects the preview could not establish. Presented to the human as explicitly uncertain rather than omitted." },
+        "preview_digest": { "type": "string", "description": "Optional. CAS digest of the preview actually presented through the trusted human interface." }
+      }
+    },
+    "args_digest": { "type": "string", "description": "BLAKE3 of the requested args — equals the bound seraph.decision.v1 record's args_digest (§5.3)." },
+    "reason": { "type": "string", "description": "The proposer's concise rationale." },
+    "issued_ts": { "type": "string", "format": "date-time", "description": "ISO 8601 UTC Z." },
+    "expires_ts": { "type": "string", "format": "date-time", "description": "ISO 8601 UTC Z. Silence and elapsed time are not decisions; expiry leaves the action unexecuted." },
+    "single_use": { "const": true, "description": "Literal true. One approval authorizes exactly one dispatch; a `consumed` approval can never authorize a second." },
+    "state": {
+      "enum": ["requested", "granted", "denied", "expired", "invalidated", "consumed"],
+      "description": "The approval lifecycle. `granted` is reachable ONLY through an authenticated human decision: --yes, --force, a piped `yes`, a broad run authorization, a model response, or a forged event cannot produce it (ADR-030). In unattended execution the request persists as `requested`, the run enters `awaiting-approval` (operator.run.v1), and an `approval.required` event is emitted (operator.event.v1) — never an invisible stdin prompt."
+    },
+    "decided": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "ts", "verdict", "decision_id"],
+      "description": "The authenticated human decision, recorded against the immutable action specification above.",
+      "properties": {
+        "by": { "const": "human", "description": "Only a human decides. The human-decision channel is separate from the agent control surface." },
+        "ts": { "type": "string", "format": "date-time" },
+        "verdict": { "enum": ["approve-once", "deny", "revise"], "description": "approve-once is the only affirmative verdict; there is no approve-always. A denial blocks that effect, and rephrasing the same denied effect through another tool is forbidden." },
+        "decision_id": { "type": "string", "description": "The seraph.decision.v1 record this approval bound to." }
+      }
+    }
+  }
+}

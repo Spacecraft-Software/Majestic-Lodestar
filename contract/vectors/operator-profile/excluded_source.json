@@ -1,0 +1,17 @@
+{
+  "name": "excluded_source",
+  "description": "source is the third parse-time file-reading spelling and is withheld on identical grounds.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "source /tmp/setup.nu",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "source reads and evaluates an on-disk file at parse time",
+    "excluded_construct": "source"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "error_finally_withheld",
+  "description": "finally is withheld from v1: a try/catch carrying a finally clause is refused at parse. The pinned substrate accepts it, so an implementation registering the substrate's try unrestricted accepts MORE than the profile and fails the row (Rulings Q68, Q41).",
+  "profile_version": "v1",
+  "coverage": [
+    "error_handling"
+  ],
+  "source": "try { 1 } catch {|e| 2 } finally { 3 }",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.error_handling.finally_withheld",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the finally clause of try is not in operator.profile.v1"
+  }
+}

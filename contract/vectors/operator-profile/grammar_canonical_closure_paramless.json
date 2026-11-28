@@ -1,0 +1,36 @@
+{
+  "name": "grammar_canonical_closure_paramless",
+  "description": "A closure with no parameters renders `{|| BODY }`, and one with an empty body renders `{|| }` — one space, not two (ruling Q20; R7). A closure is not a data_plane.v1 kind and rides under the `custom` escape hatch, as in closure_parameter_binding.",
+  "profile_version": "v1",
+  "coverage": [
+    "grammar",
+    "closures",
+    "data_plane_boundary"
+  ],
+  "mode": "parse-only",
+  "source": "let f = {|| 1 + 1}\nlet g = {||}\n[$f, $g]",
+  "expected_parse": {
+    "canonical": "let f = {|| (1 + 1) }\nlet g = {|| }\n[$f, $g]"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "list",
+      "value": [
+        {
+          "kind": "custom",
+          "value": {
+            "custom_kind": "closure",
+            "params": []
+          }
+        },
+        {
+          "kind": "custom",
+          "value": {
+            "custom_kind": "closure",
+            "params": []
+          }
+        }
+      ]
+    }
+  }
+}

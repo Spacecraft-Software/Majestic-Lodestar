@@ -1,0 +1,32 @@
+{
+  "name": "operator_not_unary_prefix",
+  "description": "Unary `not` (Q75) is a prefix that binds tighter than `and`, `xor` and `or`: `not true and false` is `(not true) and false`, false - read as `not (true and false)` it would be true, so the value discriminates as well as the canonical string. Since ruling U2 it binds a whole comparison (vector operator_not_binds_comparison). A `not` application that is the operand of a binary operator is parenthesized in canonical form like any operator application, and may stand as a right operand; standing alone as a binding's right-hand side it renders bare, `not OPERAND` (grammar.canonical_form R4, ruling Q20).",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "grammar"
+  ],
+  "source": "let b = not (true and false)\n{a: (not true and false), b: $b, c: (true and not false)}",
+  "expected_parse": {
+    "canonical": "let b = not (true and false)\n{a: ((not true) and false), b: $b, c: (true and (not false))}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": false
+        },
+        "b": {
+          "kind": "bool",
+          "value": true
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        }
+      }
+    }
+  }
+}

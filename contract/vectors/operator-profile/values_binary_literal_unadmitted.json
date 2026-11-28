@@ -1,0 +1,18 @@
+{
+  "name": "values_binary_literal_unadmitted",
+  "description": "The RECORDED GAP, asserted rather than left in prose. ADR-032 clause 2 names `binary` among the covered literal forms, but data_plane.v1 (Frozen) defines no `binary` kind, and clause 3 forbids the profile introducing a value type the data plane does not define. A binary literal is therefore NOT admitted in operator.profile.v1: it is refused at parse time, and admitting it is a data_plane migration event FIRST (S-MIG-3) and a profile bump second.",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "data_plane_boundary"
+  ],
+  "source": "0x[de ad be ef]",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.values.binary_literal_unadmitted",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "the binary literal form has no data_plane.v1 kind; admission is blocked on a registered data_plane migration (ADR-032 clause 3)",
+    "excluded_construct": "binary literal"
+  }
+}

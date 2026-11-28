@@ -1,0 +1,20 @@
+{
+  "name": "closure_parameter_kinds_canonical",
+  "description": "Closure parameters take the def kinds — typed, optional with a default, optional, and rest (typed) — and the canonical form keeps every type annotation, default and rest marker as written, so `{|x, y = 2| …}` and `{|x, y| …}` are different parses. Rulings Q42 and Q20; the optional `z?` kind is admitted through the same-kinds-as-def clause of Q42 and Q45. The value is incidental; the assertion is the accepted parse. Parse-only because no v1 program can exercise this signature at evaluation: catch, the only in-profile invocation site, supplies exactly one argument and admits a closure of at most one parameter.",
+  "profile_version": "v1",
+  "coverage": [
+    "closures",
+    "grammar"
+  ],
+  "mode": "parse-only",
+  "source": "let c = {|x: int, y: int = 2, z?, ...rest: string| $x}\n1",
+  "expected_parse": {
+    "canonical": "let c = {|x: int, y: int = 2, z?, ...rest: string| $x }\n1"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "int",
+      "value": 1
+    }
+  }
+}

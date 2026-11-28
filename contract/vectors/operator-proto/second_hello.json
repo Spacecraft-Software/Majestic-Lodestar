@@ -1,0 +1,31 @@
+{
+  "name": "second_hello",
+  "description": "hello after the handshake completed.",
+  "protocol": "operator.proto.v1",
+  "direction": "host-to-engine",
+  "state": "established",
+  "frame": {
+    "id": 1,
+    "command": "hello",
+    "params": {
+      "protocol": {
+        "major": 1,
+        "minors": [
+          0
+        ]
+      },
+      "client": {
+        "name": "mj",
+        "version": "0.1.0"
+      },
+      "relay": false
+    }
+  },
+  "expect": {
+    "reject": {
+      "code": "proto.sequence",
+      "closes": true,
+      "schema_invalid": false
+    }
+  }
+}

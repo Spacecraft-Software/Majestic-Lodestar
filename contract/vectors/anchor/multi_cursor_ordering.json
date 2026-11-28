@@ -1,0 +1,23 @@
+{
+  "name": "multi_cursor_ordering",
+  "description": "Four cursors (after-biased anchors) spread across the buffer survive a replacement that grows one line: every cursor rebases to its post-edit position and the cursors' relative order is preserved (multi-cursor discipline over one edit).",
+  "buffer": "one\ntwo\nthree\nfour",
+  "anchors": [
+    { "id": "c1", "offset": 0, "bias": "after" },
+    { "id": "c2", "offset": 4, "bias": "after" },
+    { "id": "c3", "offset": 8, "bias": "after" },
+    { "id": "c4", "offset": 14, "bias": "after" }
+  ],
+  "edits": [
+    { "start": 4, "removed": "two", "inserted": "TWO-EXPANDED" }
+  ],
+  "expect": {
+    "text": "one\nTWO-EXPANDED\nthree\nfour",
+    "anchors": [
+      { "id": "c1", "offset": 0 },
+      { "id": "c2", "offset": 4 },
+      { "id": "c3", "offset": 17 },
+      { "id": "c4", "offset": 23 }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "operator_spread_list_into_record_refused",
+  "description": "A spread operand of the wrong kind is an evaluation-time error with a profile code (Q83): a list spread into a record literal.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators",
+    "error_handling"
+  ],
+  "source": "let xs = [1]\n{a: 1, ...$xs}",
+  "expected_parse": {
+    "canonical": "let xs = [1]\n{a: 1, ...$xs}"
+  },
+  "expected_error": {
+    "code": "operator.profile.operators.spread_kind_mismatch",
+    "class": "F0",
+    "stage": "evaluate",
+    "reason": "a list spread into a record literal"
+  }
+}

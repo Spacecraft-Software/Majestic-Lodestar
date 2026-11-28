@@ -1,0 +1,17 @@
+{
+  "name": "excluded_kill_sink",
+  "description": "The environment- and process-mutating commands are effect sinks, not language (ADR-032 clause 5). operator.profile.v1 gives them no brokered form; each member is refused at parse with its own negative vector.",
+  "profile_version": "v1",
+  "coverage": [
+    "exclusions"
+  ],
+  "source": "kill 1234",
+  "expected_parse": null,
+  "expected_error": {
+    "code": "operator.profile.excluded_construct",
+    "class": "F0",
+    "stage": "parse",
+    "reason": "kill sends a signal to another process; it is an effect sink with no brokered form in operator.profile.v1",
+    "excluded_construct": "kill"
+  }
+}

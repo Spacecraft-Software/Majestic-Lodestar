@@ -1,0 +1,35 @@
+{
+  "name": "operator_older_newer_than",
+  "description": "`older-than` and `newer-than` (ruling U4, upstream #19397) compare a datetime on the left with a datetime on the right, as `<` and `>` do, or with a duration, against the current time minus that duration. The rows avoid the wall clock's edge: 2020-01-01 is older than one day ago at any time this vector runs.",
+  "profile_version": "v1",
+  "coverage": [
+    "operators"
+  ],
+  "source": "{a: (2020-01-01 older-than 2021-01-01), b: (2020-01-01 newer-than 2021-01-01), c: (2020-01-01 older-than 1day), d: (2020-01-01 newer-than 1day)}",
+  "expected_parse": {
+    "canonical": "{a: (2020-01-01 older-than 2021-01-01), b: (2020-01-01 newer-than 2021-01-01), c: (2020-01-01 older-than 1day), d: (2020-01-01 newer-than 1day)}"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "record",
+      "value": {
+        "a": {
+          "kind": "bool",
+          "value": true
+        },
+        "b": {
+          "kind": "bool",
+          "value": false
+        },
+        "c": {
+          "kind": "bool",
+          "value": true
+        },
+        "d": {
+          "kind": "bool",
+          "value": false
+        }
+      }
+    }
+  }
+}

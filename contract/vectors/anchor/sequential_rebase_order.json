@@ -1,0 +1,18 @@
+{
+  "name": "sequential_rebase_order",
+  "description": "A stale rebase is a wrong rebase: each edit's coordinates are only valid against the text state the PREVIOUS edit produced, so an anchor must consume the edits strictly in order. Edit 2 removes \"cd\" at offset 4 — a range that only holds \"cd\" after edit 1 has shifted the text (a replayer applying edit 2 against the original buffer, or in the wrong order, removes the wrong bytes and misplaces the anchor).",
+  "buffer": "abcdef",
+  "anchors": [
+    { "id": "cursor", "offset": 4, "bias": "after" }
+  ],
+  "edits": [
+    { "start": 0, "removed": "", "inserted": "XX" },
+    { "start": 4, "removed": "cd", "inserted": "" }
+  ],
+  "expect": {
+    "text": "XXabef",
+    "anchors": [
+      { "id": "cursor", "offset": 4 }
+    ]
+  }
+}

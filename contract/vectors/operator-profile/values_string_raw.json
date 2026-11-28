@@ -1,0 +1,19 @@
+{
+  "name": "values_string_raw",
+  "description": "The raw string `r#'...'#` is admitted (ruling Q23): its content is taken verbatim — the double quotes and the backslash-n are literal characters, with no escape processing — and the canonical form preserves it byte-for-byte (R9).",
+  "profile_version": "v1",
+  "coverage": [
+    "values",
+    "grammar"
+  ],
+  "source": "let s = r#'a \"b\" \\n'#\n$s",
+  "expected_parse": {
+    "canonical": "let s = r#'a \"b\" \\n'#\n$s"
+  },
+  "expected_value": {
+    "data_plane": {
+      "kind": "string",
+      "value": "a \"b\" \\n"
+    }
+  }
+}

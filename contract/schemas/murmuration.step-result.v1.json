@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Majestic.SpacecraftSoftware.org/schemas/murmuration.step-result.v1.json",
+  "title": "murmuration.step-result.v1",
+  "description": "The orchestrator per-step result (Murmuration Ext PRD §5.1; lockstep mirror Majestic-Contract-Schemas §5.10). References seraph.decision.v1 ids rather than duplicating content; digests point into the Beehive-owned CAS (PRD #1 §9). session_ref is the optional beehive.session.v1 id when the worker turn ran as a bee session (PRD #1 §5.2.6). Stability: Stable — additive by minor version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "step_id",
+    "worker_ref",
+    "access_snapshot",
+    "input_digest",
+    "effective_taint",
+    "seraph_request_ids",
+    "status"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "step_id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worker_ref": {
+      "type": "string",
+      "description": "The resolved local|remote worker that ran (router output)."
+    },
+    "session_ref": {
+      "type": "string",
+      "description": "Optional beehive.session.v1 id — worker turn ran as a bee session (PRD #1 §5.2.6)."
+    },
+    "model_id": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "access_snapshot": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "The access_list as resolved at run time."
+    },
+    "input_digest": {
+      "type": "string"
+    },
+    "output_digest": {
+      "type": "string",
+      "description": "BLAKE3 references, not raw output."
+    },
+    "effective_taint": {
+      "type": "boolean",
+      "description": "The runtime-derived taint (§6.2)."
+    },
+    "seraph_request_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Links to the seraph.decision.v1 records this step emitted."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "revise",
+        "blocked",
+        "needs-input",
+        "denied",
+        "error"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "context-miss",
+        "scope-violation",
+        "timeout",
+        "flaky-test",
+        "policy-deny",
+        "verifier-needs-input",
+        "ambiguous-goal",
+        "escalation-requested"
+      ],
+      "description": "Closed set (§7); the structured \"I'm stuck\" / decline shape. escalation-requested (v1.10.0, additive) is the Counselor Bee asking the USER's leave to consult the Advisor on a one-way-door or low-confidence decision (Ext PRD §4.15) — paired with next_action \"escalate\"; the consult becomes a node only via a user-approved murmuration.workflow.patch.v1, and a refusal is terminal (never re-asked)."
+    },
+    "next_action": {
+      "type": "string",
+      "enum": [
+        "retry",
+        "escalate",
+        "halt"
+      ]
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checks",
+        "verdict"
+      ],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "accept",
+            "revise",
+            "needs-input"
+          ]
+        }
+      }
+    }
+  }
+}
