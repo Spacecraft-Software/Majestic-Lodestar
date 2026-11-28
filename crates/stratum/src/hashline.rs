@@ -399,9 +399,10 @@ pub fn verify(rope: &Rope, refs: &[LineRef]) -> Vec<StaleRef> {
     let mut stale: Vec<StaleRef> = Vec::new();
     for r in refs {
         let found = if r.line == 0 {
-            // Fresh only while the buffer has no lines (§3, line 0); on any
-            // other buffer it answers stale like any changed line.
-            (total > 0).then(|| StaleRef {
+            // `0:af1349b9f5f9` is fresh only while the buffer has no lines
+            // (§3, line 0); on any other buffer, or cited with another tag,
+            // it answers stale like any changed line.
+            (total > 0 || r.tag != Tag::empty()).then(|| StaleRef {
                 line: 0,
                 current: Some(Tag::empty()),
             })
@@ -592,6 +593,9 @@ fn overlapping(ops: &[Op]) -> Option<Rejection> {
 struct ByteEdit {
     range: Range<usize>,
     text: String,
+    /// The terminator that ends `text`, for an edit that writes whole lines
+    /// (`None` for a `col_range` write and for a deletion).
+    ending: Ending,
     seq: usize,
 }
 
@@ -603,70 +607,35 @@ struct ByteEdit {
 fn write(rope: &Rope, ops: &[Op]) -> Rope {
     let total = lines::count(rope);
     let virtual_end = total > 0 && !lines::ends_with_terminator(rope);
+    // The terminator the §4 rules assign the unterminated last line. It is
+    // appended to make every line terminated, and it is the ending every
+    // line written at that target takes — read from the rules, never back
+    // from the working copy, where a last line whose content ends in a lone
+    // CR would re-read as CRLF-terminated.
+    let assigned = if virtual_end {
+        assigned_ending(
+            rope,
+            &lines::line(rope, total).expect("count() lines exist"),
+        )
+    } else {
+        Ending::None
+    };
     let work = if virtual_end {
-        let last = lines::line(rope, total).expect("count() lines exist");
-        let ending = assigned_ending(rope, &last);
-        rope.replace(rope.len()..rope.len(), ending.as_str())
+        rope.replace(rope.len()..rope.len(), assigned.as_str())
     } else {
         rope.clone()
     };
 
-    // Every line of `work` is terminated, so a written line takes its
-    // target's own terminator.
-    let line = |n: usize| lines::line(&work, n).expect("freshness proved the line exists");
-    let start_of = |n: usize| {
-        if n > total { work.len() } else { line(n).start }
+    let geometry = Geometry {
+        work: &work,
+        total,
+        virtual_end,
+        assigned,
     };
     let mut edits: Vec<ByteEdit> = ops
         .iter()
         .enumerate()
-        .map(|(seq, op)| {
-            let (range, text) = match op {
-                Op::Replace {
-                    at,
-                    text,
-                    col_range: Some((s, e)),
-                } => {
-                    let l = line(at.line);
-                    (
-                        l.start + s..l.start + e,
-                        text.replace('\n', l.ending.as_str()),
-                    )
-                }
-                Op::Replace { at, text, .. } => (
-                    start_of(at.line)..start_of(at.line + 1),
-                    terminated(text, line(at.line).ending),
-                ),
-                Op::ReplaceSpan { span, text } => (
-                    start_of(span.first.line)..start_of(span.last.line + 1),
-                    if text.is_empty() {
-                        String::new()
-                    } else {
-                        terminated(text, line(span.last.line).ending)
-                    },
-                ),
-                Op::InsertAfter { at, text } => {
-                    let at_end = start_of(at.line + 1);
-                    // Line 0 writes into an empty buffer: LF (§3, v1.13.0).
-                    let ending = if at.line == 0 {
-                        Ending::Lf
-                    } else {
-                        line(at.line).ending
-                    };
-                    (at_end..at_end, terminated(text, ending))
-                }
-                Op::InsertBefore { at, text } => {
-                    let at_start = start_of(at.line);
-                    (at_start..at_start, terminated(text, line(at.line).ending))
-                }
-                Op::Delete { at } => (start_of(at.line)..start_of(at.line + 1), String::new()),
-                Op::DeleteSpan { span } => (
-                    start_of(span.first.line)..start_of(span.last.line + 1),
-                    String::new(),
-                ),
-            };
-            ByteEdit { range, text, seq }
-        })
+        .map(|(seq, op)| geometry.compile(seq, op))
         .collect();
 
     // Apply from the end so earlier offsets stay valid. At one offset, the
@@ -679,23 +648,167 @@ fn write(rope: &Rope, ops: &[Op]) -> Rope {
             .then_with(|| a.range.is_empty().cmp(&b.range.is_empty()))
             .then_with(|| b.seq.cmp(&a.seq))
     });
+    let final_ending = if virtual_end {
+        last_ending(rope, total, assigned, work.len(), &edits)
+    } else {
+        Ending::None
+    };
     let mut out = work;
     for edit in edits {
         out = out.replace(edit.range, &edit.text);
     }
 
-    if virtual_end && !out.is_empty() {
+    if !out.is_empty() && !final_ending.is_none() {
         // The final-terminator state is preserved: the buffer ended
-        // unterminated, so whatever line is last now ends unterminated.
+        // unterminated, so the line that is last now ends unterminated.
+        // Exactly that line's terminator is cut — never a byte guessed from
+        // the content, which may itself end in a lone CR.
         let end = out.len();
-        let cut = if end >= 2 && out.byte(end - 2) == Some(b'\r') {
-            2
-        } else {
-            1
-        };
-        out = out.replace(end - cut..end, "");
+        out = out.replace(end - final_ending.byte_len()..end, "");
     }
     out
+}
+
+/// Line geometry on the fully terminated working copy.
+struct Geometry<'a> {
+    work: &'a Rope,
+    total: usize,
+    virtual_end: bool,
+    assigned: Ending,
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "apply() proved every cited line exists before compiling; a missing line here is a bug in apply, not bad input"
+)]
+impl Geometry<'_> {
+    fn line(&self, n: usize) -> Line {
+        lines::line(self.work, n).expect("freshness proved the line exists")
+    }
+
+    /// The terminator a line written at target `n` takes (§4).
+    fn ending_of(&self, n: usize) -> Ending {
+        if self.virtual_end && n == self.total {
+            self.assigned
+        } else {
+            self.line(n).ending
+        }
+    }
+
+    fn start_of(&self, n: usize) -> usize {
+        if n > self.total {
+            self.work.len()
+        } else {
+            self.line(n).start
+        }
+    }
+
+    fn lines(&self, first: usize, last: usize) -> Range<usize> {
+        self.start_of(first)..self.start_of(last + 1)
+    }
+
+    fn compile(&self, seq: usize, op: &Op) -> ByteEdit {
+        let whole = |range: Range<usize>, text: &str, ending: Ending| ByteEdit {
+            range,
+            text: terminated(text, ending),
+            ending,
+            seq,
+        };
+        let removal = |range: Range<usize>| ByteEdit {
+            range,
+            text: String::new(),
+            ending: Ending::None,
+            seq,
+        };
+        match op {
+            Op::Replace {
+                at,
+                text,
+                col_range: Some((s, e)),
+            } => {
+                let start = self.line(at.line).start;
+                ByteEdit {
+                    range: start + s..start + e,
+                    text: text.replace('\n', self.ending_of(at.line).as_str()),
+                    ending: Ending::None,
+                    seq,
+                }
+            }
+            Op::Replace { at, text, .. } => {
+                whole(self.lines(at.line, at.line), text, self.ending_of(at.line))
+            }
+            Op::ReplaceSpan { span, text } if text.is_empty() => {
+                removal(self.lines(span.first.line, span.last.line))
+            }
+            Op::ReplaceSpan { span, text } => whole(
+                self.lines(span.first.line, span.last.line),
+                text,
+                self.ending_of(span.last.line),
+            ),
+            Op::InsertAfter { at, text } => {
+                let at_end = self.start_of(at.line + 1);
+                // Line 0 writes into an empty buffer: LF (§3, v1.13.0).
+                let ending = if at.line == 0 {
+                    Ending::Lf
+                } else {
+                    self.ending_of(at.line)
+                };
+                whole(at_end..at_end, text, ending)
+            }
+            Op::InsertBefore { at, text } => {
+                let at_start = self.start_of(at.line);
+                whole(at_start..at_start, text, self.ending_of(at.line))
+            }
+            Op::Delete { at } => removal(self.lines(at.line, at.line)),
+            Op::DeleteSpan { span } => removal(self.lines(span.first.line, span.last.line)),
+        }
+    }
+}
+
+/// The terminator of the line that ends the output, found by walking back
+/// from the working copy's end through the edits that reach it: the
+/// last-submitted insertion there, else the rewrite ending there, else (when
+/// that rewrite wrote nothing) the same question one edit further back,
+/// else the untouched line that ends there. `edits` is in application
+/// order (descending start). `Ending::None` means nothing is left.
+fn last_ending(
+    rope: &Rope,
+    total: usize,
+    assigned: Ending,
+    work_len: usize,
+    edits: &[ByteEdit],
+) -> Ending {
+    let mut end = work_len;
+    loop {
+        if end == 0 {
+            return Ending::None;
+        }
+        // An insertion at `end` lands after any rewrite ending there; of
+        // several, the last-submitted is last. In application order the
+        // insertions at one offset run last-submitted first.
+        if let Some(insertion) = edits
+            .iter()
+            .find(|e| e.range.is_empty() && e.range.start == end && !e.text.is_empty())
+        {
+            return insertion.ending;
+        }
+        match edits
+            .iter()
+            .find(|e| !e.range.is_empty() && e.range.end == end)
+        {
+            Some(rewrite) if !rewrite.text.is_empty() => return rewrite.ending,
+            Some(rewrite) => end = rewrite.range.start,
+            None if end == work_len => return assigned,
+            None => {
+                // An untouched line of the original ends here; it is not
+                // the last line (that one ends at `work_len`), so its own
+                // terminator is real.
+                let number = rope.newlines_before(end);
+                debug_assert!(number < total);
+                return lines::line(rope, number).map_or(Ending::Lf, |l| l.ending);
+            }
+        }
+    }
 }
 
 /// The terminator the §4 rules assign a line: its own, or for the

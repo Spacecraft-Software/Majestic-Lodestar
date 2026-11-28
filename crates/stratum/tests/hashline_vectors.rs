@@ -9,7 +9,13 @@
 
 #![expect(
     clippy::expect_used,
+    clippy::panic,
     reason = "test helpers fail loudly; clippy's test carve-out covers only #[test] bodies"
+)]
+#![expect(
+    clippy::format_collect,
+    clippy::too_many_lines,
+    reason = "the reference model is written for obviousness, not speed or size"
 )]
 
 use serde_json::Value;
@@ -213,4 +219,316 @@ fn a_stale_set_applies_none_of_its_fresh_ops() {
 
 fn blake3_hex(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
+}
+
+fn tagged(rope: &Rope, line: usize) -> LineRef {
+    let l = stratum::lines::line(rope, line).expect("line exists");
+    LineRef {
+        line,
+        tag: hashline::Tag::of_line(rope, &l),
+    }
+}
+
+fn applied_text(buffer: &str, ops: &[Op]) -> String {
+    match hashline::apply(&Rope::from(buffer), ops) {
+        Outcome::Applied(after) => after.to_string(),
+        other => panic!("{buffer:?}: expected applied, got {other:?}"),
+    }
+}
+
+/// Review of #2, finding 1: the final terminator the edit set restores is
+/// cut by its known length, never sniffed from the bytes — a last line
+/// whose content ends in a lone CR keeps it.
+#[test]
+fn a_lone_cr_ending_the_last_line_is_content_not_a_terminator() {
+    let rope = Rope::from("a\nx\r");
+    let at = tagged(&rope, 1);
+    let ops = [Op::Replace {
+        at,
+        text: "A".into(),
+        col_range: None,
+    }];
+    assert_eq!(
+        applied_text("a\nx\r", &ops),
+        "A\nx\r",
+        "an untouched line kept its CR"
+    );
+
+    let rope = Rope::from("a\nb");
+    let ops = [Op::Replace {
+        at: tagged(&rope, 2),
+        text: "y\r".into(),
+        col_range: None,
+    }];
+    assert_eq!(
+        applied_text("a\nb", &ops),
+        "a\ny\r",
+        "a written CR survives"
+    );
+
+    let rope = Rope::from("x\r");
+    let ops = [Op::Replace {
+        at: tagged(&rope, 1),
+        text: "Q".into(),
+        col_range: Some((0, 1)),
+    }];
+    assert_eq!(
+        applied_text("x\r", &ops),
+        "Q\r",
+        "a col_range write keeps the CR"
+    );
+}
+
+/// Review of #2, finding 2: a line written at the unterminated last line
+/// takes the terminator the rules assign it (the previous line's LF), even
+/// when that line's content ends in a lone CR.
+#[test]
+fn writes_at_a_cr_ending_last_line_take_the_assigned_terminator() {
+    let rope = Rope::from("a\nx\r");
+    let ops = [Op::Replace {
+        at: tagged(&rope, 2),
+        text: "p\nq".into(),
+        col_range: None,
+    }];
+    assert_eq!(applied_text("a\nx\r", &ops), "a\np\nq");
+}
+
+/// Review of #2, finding 3: the line-0 ref is `0:af1349b9f5f9` exactly.
+#[test]
+fn line_zero_with_another_tag_is_stale_even_on_an_empty_buffer() {
+    let ops = [Op::InsertAfter {
+        at: "0:000000000000".parse().expect("ref"),
+        text: "x".into(),
+    }];
+    match hashline::apply(&Rope::new(), &ops) {
+        Outcome::Stale(stale) => {
+            let refs: Vec<String> = stale
+                .iter()
+                .filter_map(|s| s.current_ref().map(|r| r.to_string()))
+                .collect();
+            assert_eq!(refs, ["0:af1349b9f5f9"]);
+        }
+        other => panic!("expected stale, got {other:?}"),
+    }
+}
+
+/// An empty edit set is a no-op on every buffer shape (Hashline §8).
+#[test]
+fn an_empty_set_changes_no_buffer() {
+    let shapes = [
+        "", "\n", "\r", "\r\n", "x", "x\r", "x\n", "x\r\n", "x\r\r", "a\nb", "a\nb\r", "a\r\nb",
+        "a\r\nb\r", "\n\n", "\r\n\r", "é\r",
+    ];
+    for shape in shapes {
+        assert_eq!(applied_text(shape, &[]), shape, "{shape:?}");
+    }
+}
+
+/// Deleting or rewriting the last line of a buffer whose earlier lines end
+/// in CR-before-terminator keeps every other byte.
+#[test]
+fn edits_at_the_end_never_touch_earlier_lines() {
+    let rope = Rope::from("a\r\nb\nc");
+    let ops = [Op::Delete {
+        at: tagged(&rope, 3),
+    }];
+    assert_eq!(applied_text("a\r\nb\nc", &ops), "a\r\nb");
+    let rope = Rope::from("a\r\nb\r\nc");
+    let ops = [
+        Op::Delete {
+            at: tagged(&rope, 3),
+        },
+        Op::Replace {
+            at: tagged(&rope, 2),
+            text: "B".into(),
+            col_range: None,
+        },
+    ];
+    assert_eq!(applied_text("a\r\nb\r\nc", &ops), "a\r\nB");
+}
+
+/// The §4 rules written the obvious way, over a list of lines, for one op.
+mod model {
+    use stratum::lines::Ending;
+
+    pub type Lines = Vec<(String, Ending)>;
+
+    pub fn parse(text: &str) -> Lines {
+        let mut out = Vec::new();
+        let mut rest = text;
+        while !rest.is_empty() {
+            if let Some(i) = rest.find('\n') {
+                let line = &rest[..i];
+                match line.strip_suffix('\r') {
+                    Some(c) => out.push((c.to_owned(), Ending::CrLf)),
+                    None => out.push((line.to_owned(), Ending::Lf)),
+                }
+                rest = &rest[i + 1..];
+            } else {
+                out.push((rest.to_owned(), Ending::None));
+                rest = "";
+            }
+        }
+        out
+    }
+
+    pub fn render(lines: &Lines) -> String {
+        lines
+            .iter()
+            .map(|(c, e)| format!("{c}{}", e.as_str()))
+            .collect()
+    }
+
+    /// The terminator a line written at target `i` (1-based) takes.
+    pub fn term_for(lines: &Lines, i: usize) -> Ending {
+        match lines[i - 1].1 {
+            Ending::None if i > 1 => lines[i - 2].1,
+            Ending::None => Ending::Lf,
+            e => e,
+        }
+    }
+
+    pub fn payload(text: &str, ending: Ending) -> Lines {
+        text.split('\n').map(|p| (p.to_owned(), ending)).collect()
+    }
+
+    /// Restores the original final-terminator state on the result.
+    pub fn finish(original: &Lines, mut out: Lines) -> String {
+        if out.is_empty() {
+            return String::new();
+        }
+        if original.last().is_some_and(|l| l.1 == Ending::None)
+            && let Some(last) = out.last_mut()
+        {
+            last.1 = Ending::None;
+        }
+        // A line whose content now ends in CR before an LF terminator would
+        // re-read as CRLF; render and re-parse so the model compares bytes.
+        render(&out)
+    }
+}
+
+#[test]
+fn single_ops_match_the_line_list_model() {
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from((self.0 >> 33) % (n.max(1) as u64)).expect("fits")
+        }
+    }
+    const PIECES: &[&str] = &["a", "b", "\r", "\n", "\r\n", "é"];
+    let mut rng = Rng(0x5EED);
+    let mut checked = 0;
+    for _ in 0..4000 {
+        let buffer: String = (0..rng.below(9))
+            .map(|_| PIECES[rng.below(PIECES.len())])
+            .collect();
+        let rope = Rope::from(buffer.as_str());
+        let lines = model::parse(&buffer);
+        let n = lines.len();
+        let text: String = (0..rng.below(4))
+            .map(|_| ["x", "\n", "\r", "y"][rng.below(4)])
+            .collect();
+        let (op, want) = if n == 0 {
+            (
+                Op::InsertAfter {
+                    at: LineRef::empty_buffer(),
+                    text: text.clone(),
+                },
+                model::finish(&lines, model::payload(&text, stratum::lines::Ending::Lf)),
+            )
+        } else {
+            let i = 1 + rng.below(n);
+            let j = i + rng.below(n - i + 1);
+            // §4: the unterminated last line carries the terminator the
+            // rules assign it while it is not last; `finish` takes the
+            // final one away again.
+            let mut out = lines.clone();
+            if let Some(last) = out.last_mut()
+                && last.1 == stratum::lines::Ending::None
+            {
+                last.1 = model::term_for(&lines, n);
+            }
+            match rng.below(6) {
+                0 => {
+                    let new = model::payload(&text, model::term_for(&lines, i));
+                    out.splice(i - 1..i, new);
+                    (
+                        Op::Replace {
+                            at: tagged(&rope, i),
+                            text: text.clone(),
+                            col_range: None,
+                        },
+                        model::finish(&lines, out),
+                    )
+                }
+                1 => {
+                    let new = if text.is_empty() {
+                        Vec::new()
+                    } else {
+                        model::payload(&text, model::term_for(&lines, j))
+                    };
+                    out.splice(i - 1..j, new);
+                    let span = Span {
+                        first: tagged(&rope, i),
+                        last: tagged(&rope, j),
+                    };
+                    (
+                        Op::ReplaceSpan {
+                            span,
+                            text: text.clone(),
+                        },
+                        model::finish(&lines, out),
+                    )
+                }
+                2 => {
+                    let new = model::payload(&text, model::term_for(&lines, i));
+                    out.splice(i..i, new);
+                    (
+                        Op::InsertAfter {
+                            at: tagged(&rope, i),
+                            text: text.clone(),
+                        },
+                        model::finish(&lines, out),
+                    )
+                }
+                3 => {
+                    let new = model::payload(&text, model::term_for(&lines, i));
+                    out.splice(i - 1..i - 1, new);
+                    (
+                        Op::InsertBefore {
+                            at: tagged(&rope, i),
+                            text: text.clone(),
+                        },
+                        model::finish(&lines, out),
+                    )
+                }
+                4 => {
+                    out.remove(i - 1);
+                    (
+                        Op::Delete {
+                            at: tagged(&rope, i),
+                        },
+                        model::finish(&lines, out),
+                    )
+                }
+                _ => {
+                    out.drain(i - 1..j);
+                    let span = Span {
+                        first: tagged(&rope, i),
+                        last: tagged(&rope, j),
+                    };
+                    (Op::DeleteSpan { span }, model::finish(&lines, out))
+                }
+            }
+        };
+        let got = applied_text(&buffer, std::slice::from_ref(&op));
+        assert_eq!(got, want, "buffer {buffer:?}, op {op:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 4000);
 }
