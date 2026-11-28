@@ -161,7 +161,7 @@ fn a_hashline_set_is_one_undo_step() {
         Op::Delete { at: at(3, "c") },
     ];
     let applied = document.apply_hashline(&ops);
-    assert!(matches!(applied, HashlineResult::Applied(ref id) if id.generation == 1));
+    assert!(matches!(applied, HashlineResult::Applied(ref id, _) if id.generation == 1));
     assert_eq!(document.text().to_string(), "A\nb");
 
     let stale = document.apply_hashline(&ops);
@@ -174,6 +174,18 @@ fn a_hashline_set_is_one_undo_step() {
     let redone = document.redo().expect("redo");
     assert_eq!(redone.generation, 3);
     assert_eq!(document.text().to_string(), "A\nb");
+}
+
+/// An empty hashline set is a no-op: no undo step, no new generation
+/// (review of #6, finding 2).
+#[test]
+fn an_empty_hashline_set_changes_nothing() {
+    let mut document = Document::with_clock("b", Rope::from("x\n"), fixed_clock);
+    let result = document.apply_hashline(&[]);
+    assert!(
+        matches!(result, HashlineResult::Applied(ref id, ref edits) if id.generation == 0 && edits.is_empty())
+    );
+    assert!(document.undo_tree().at_root());
 }
 
 /// An edit group is all or nothing: a group whose second edit does not fit

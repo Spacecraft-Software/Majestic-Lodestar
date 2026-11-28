@@ -55,5 +55,5 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 "MJ-CON-0030" = ["mj/tests/cli.rs::help_and_version_carry_the_attribution"]
 "MJ-GER-0017" = ["mj/tests/cli.rs::the_three_version_surfaces_agree"]
 "MJ-GER-0019" = ["mj/tests/cli.rs::the_three_version_surfaces_agree", "mj/tests/cli.rs::the_identity_literals_live_only_in_ident"]
-
+"MJ-STR-0005" = ["crates/majestic-core/tests/buffer.rs::unsaved_edits_are_recovered_on_the_next_open"]
 [attested]

@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "majestic-core"
+description = "Majestic's editor core: buffers bound to files, journaled edits, recovery, and the incident ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords = ["editor", "journal", "recovery"]
+categories = ["text-editors"]
+publish = false
+
+[dependencies]
+blake3.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+stratum.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+jiff.workspace = true
+
+[lints]
+workspace = true
