@@ -5,6 +5,7 @@
 resolver = "3"
 members = [
     "crates/datum",
+    "crates/stratum",
 ]
 
 [workspace.package]
@@ -22,6 +23,13 @@ authors = ["Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>"]
 
 [workspace.dependencies]
 datum = { path = "crates/datum" }
+stratum = { path = "crates/stratum" }
+# BLAKE3 is the portfolio's content-address primitive: hashline tags,
+# SnapshotId.content_hash, journal and audit digests (PRD #1 §5.2.5).
+blake3 = "1"
+# SIMD byte scanning for newline counts (PRD #1 §6.3 permits memchr where
+# it is measured to matter; every leaf is counted on construction).
+memchr = "2"
 # Machine mode and the contract corpus: serde shapes, serde_json is the wire.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
