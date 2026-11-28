@@ -39,6 +39,8 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
   "crates/stratum/tests/hashline_vectors.rs::a_stale_set_applies_none_of_its_fresh_ops",
   "crates/stratum/tests/hashline_vectors.rs::every_hashline_vector_replays_byte_exactly",
 ]
+"MJ-STR-0013" = ["crates/stratum/tests/document_vectors.rs::every_snapshot_vector_replays"]
+"MJ-STR-0014" = ["crates/stratum/tests/document_vectors.rs::every_anchor_vector_replays"]
 "MJ-STR-0002" = [
   "crates/stratum/tests/rope_props.rs::a_snapshot_is_a_cheap_independent_clone",
   "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",

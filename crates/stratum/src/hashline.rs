@@ -45,6 +45,7 @@ use std::fmt;
 use std::ops::Range;
 use std::str::FromStr;
 
+use crate::edit::Edit;
 use crate::lines::{self, Ending, Line};
 use crate::rope::Rope;
 
@@ -362,11 +363,22 @@ pub struct Rejection {
     pub message: String,
 }
 
+/// A clean apply: the new buffer, and the byte edits that produced it from
+/// the old one, in application order (each against the previous result),
+/// so the undo tree and the journal record exactly what changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Applied {
+    /// The buffer after the set.
+    pub rope: Rope,
+    /// The edits, in the order they were applied.
+    pub edits: Vec<Edit>,
+}
+
 /// The result of [`apply`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// Every tag was fresh; this is the new buffer.
-    Applied(Rope),
+    Applied(Applied),
     /// At least one tag was stale; nothing changed.
     Stale(Vec<StaleRef>),
     /// The set itself is invalid; nothing changed.
@@ -604,7 +616,7 @@ struct ByteEdit {
     clippy::expect_used,
     reason = "apply() proved every cited line exists before calling write; a missing line here is a bug in apply, not bad input"
 )]
-fn write(rope: &Rope, ops: &[Op]) -> Rope {
+fn write(rope: &Rope, ops: &[Op]) -> Applied {
     let total = lines::count(rope);
     let virtual_end = total > 0 && !lines::ends_with_terminator(rope);
     // The terminator the §4 rules assign the unterminated last line. It is
@@ -620,7 +632,13 @@ fn write(rope: &Rope, ops: &[Op]) -> Rope {
     } else {
         Ending::None
     };
+    let mut applied: Vec<Edit> = Vec::new();
     let work = if virtual_end {
+        applied.push(Edit {
+            start: rope.len(),
+            removed: String::new(),
+            inserted: assigned.as_str().to_owned(),
+        });
         rope.replace(rope.len()..rope.len(), assigned.as_str())
     } else {
         rope.clone()
@@ -655,6 +673,11 @@ fn write(rope: &Rope, ops: &[Op]) -> Rope {
     };
     let mut out = work;
     for edit in edits {
+        applied.push(Edit {
+            start: edit.range.start,
+            removed: out.slice(edit.range.clone()),
+            inserted: edit.text.clone(),
+        });
         out = out.replace(edit.range, &edit.text);
     }
 
@@ -663,10 +686,18 @@ fn write(rope: &Rope, ops: &[Op]) -> Rope {
         // unterminated, so the line that is last now ends unterminated.
         // Exactly that line's terminator is cut — never a byte guessed from
         // the content, which may itself end in a lone CR.
-        let end = out.len();
-        out = out.replace(end - final_ending.byte_len()..end, "");
+        let cut = out.len() - final_ending.byte_len()..out.len();
+        applied.push(Edit {
+            start: cut.start,
+            removed: out.slice(cut.clone()),
+            inserted: String::new(),
+        });
+        out = out.replace(cut, "");
     }
-    out
+    Applied {
+        rope: out,
+        edits: applied,
+    }
 }
 
 /// Line geometry on the fully terminated working copy.

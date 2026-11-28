@@ -11,12 +11,23 @@
 //!   here.
 //! - [`hashline`] — the agent edit primitive: tagged listings and atomic,
 //!   tag-verified edit sets.
+//! - [`edit`] — invertible edits, the unit undo, the journal and anchors
+//!   share.
+//! - [`anchor`] — positions that survive edits, and `LINE:TAG` resolution.
+//! - [`undo`] — the branching undo tree.
+//! - [`document`] — text, generation counter, undo tree and `SnapshotId`.
 //!
 //! The crate is a reusable library (PRD #1 §6.2): it has no I/O of its own
 //! beyond the journal, no global state, and no `unsafe`.
 
+pub mod anchor;
+pub mod document;
+pub mod edit;
 pub mod hashline;
 pub mod lines;
 pub mod rope;
+pub mod undo;
 
+pub use document::{Document, SnapshotId};
+pub use edit::Edit;
 pub use rope::Rope;

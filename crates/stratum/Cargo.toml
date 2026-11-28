@@ -17,12 +17,14 @@ publish = false
 
 [dependencies]
 blake3.workspace = true
+jiff.workspace = true
 memchr.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 blake3.workspace = true
 datum.workspace = true
+jiff.workspace = true
 serde_json.workspace = true
 
 [lints]
