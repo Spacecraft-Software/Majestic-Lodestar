@@ -17,11 +17,31 @@
 operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches it only through operator-proto, whose client-side rows are traced here as they land."
 
 [verified]
+"MJ-CON-0004" = [
+  "crates/stratum/tests/hashline_vectors.rs::the_listing_separator_is_exactly_two_spaces",
+  "crates/stratum/tests/hashline_vectors.rs::every_hashline_vector_replays_byte_exactly",
+]
+"MJ-CON-0005" = [
+  "crates/stratum/tests/hashline_vectors.rs::the_tag_is_six_bytes_of_blake3_in_lowercase_hex",
+  "crates/stratum/tests/hashline_vectors.rs::every_hashline_vector_replays_byte_exactly",
+]
+"MJ-CON-0006" = [
+  "crates/stratum/tests/hashline_vectors.rs::trailing_whitespace_changes_the_tag",
+  "crates/stratum/tests/hashline_vectors.rs::every_hashline_vector_replays_byte_exactly",
+]
 "MJ-CON-0016" = ["crates/datum/tests/corpus.rs::every_schema_declares_a_stability_tier"]
 "MJ-SER-0012" = [
   "crates/seraph/tests/decision_chain.rs::every_decision_emits_exactly_one_chained_record",
   "crates/seraph/tests/decision_chain.rs::records_satisfy_the_frozen_schema",
 ]
 "MJ-SER-0013" = ["crates/seraph/tests/decision_chain.rs::every_record_pins_its_policy_version"]
+"MJ-RES-0015" = [
+  "crates/stratum/tests/hashline_vectors.rs::a_stale_set_applies_none_of_its_fresh_ops",
+  "crates/stratum/tests/hashline_vectors.rs::every_hashline_vector_replays_byte_exactly",
+]
+"MJ-STR-0002" = [
+  "crates/stratum/tests/rope_props.rs::a_snapshot_is_a_cheap_independent_clone",
+  "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",
+]
 
 [attested]

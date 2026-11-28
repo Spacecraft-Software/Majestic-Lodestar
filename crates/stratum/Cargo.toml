@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "stratum"
+description = "Majestic's text core: the copy-on-write rope, the line model, hashline, snapshots, anchors, undo, and the journal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords = ["rope", "text-editor", "hashline", "undo", "journal"]
+categories = ["text-editors", "data-structures"]
+publish = false
+
+[dependencies]
+blake3.workspace = true
+memchr.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+datum.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
