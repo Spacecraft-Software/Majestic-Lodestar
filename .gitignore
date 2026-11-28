@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Build output. Cargo.lock IS committed: this workspace ships a binary
+# (Standard §24.2 — the lockfile is pinned).
+/target/
+
+# Standard §15.5 — the harness-written agent work log is working-copy state.
+.agent-log.jsonl
+
+# Editor journal sidecars written while editing this tree with mj itself.
+*.mjjournal
+*.mjjournal.quarantined-*
+
+# direnv
+/.direnv/
+
+# Editor / OS cruft
+*.rs.bk
+*.swp
+.DS_Store
