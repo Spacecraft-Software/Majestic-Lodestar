@@ -291,7 +291,7 @@ fn a_ledger_that_cannot_be_written_is_reported() {
     fs::create_dir_all(dir.state().root().join("incidents.jsonl")).expect("block");
     let (buffer, report) = Buffer::open(&path, &dir.state()).expect("still opens");
     assert_eq!(buffer.text().to_string(), "ba\n");
-    assert!(report.ledger_error.is_some(), "{report:?}");
+    assert!(!report.ledger_errors.is_empty(), "{report:?}");
 }
 
 /// Review of #6, finding 8: when replay stops at a step that does not fit,
@@ -341,4 +341,34 @@ fn a_replay_that_stops_early_never_buries_later_edits() {
     let (buffer, report) = Buffer::open(&path, &state).expect("reopens");
     assert_eq!(report.unreplayable, 0);
     assert_eq!(buffer.text().to_string(), "> hello!\n");
+}
+
+/// Re-review of #6: an empty set is a no-op on a buffer whose last line is
+/// unterminated too.
+#[test]
+fn an_empty_hashline_set_is_a_no_op_without_a_final_newline() {
+    let dir = Scratch::new("empty-unterminated");
+    let path = dir.file("k.txt", "hello");
+    let mut buffer = open(&path, &dir.state());
+    let ack = buffer.apply_hashline(&[]).expect("applies");
+    assert!(!ack.journaled);
+    assert_eq!(ack.snapshot.generation, 0);
+    assert!(!buffer.is_modified());
+}
+
+/// Re-review of #6: the save's temporary file is owner-only, and the
+/// original's mode — including set-id bits the owner may set — survives.
+#[cfg(unix)]
+#[test]
+fn a_save_keeps_the_original_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Scratch::new("mode");
+    let path = dir.file("l.sh", "echo hi\n");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o2754)).expect("chmod");
+    let mut buffer = open(&path, &dir.state());
+    let _ = buffer.edit(insert(0, "#!/bin/sh\n")).expect("edit");
+    let report = buffer.save().expect("save");
+    assert!(report.ownership_kept);
+    let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o7777;
+    assert_eq!(mode, 0o2754);
 }

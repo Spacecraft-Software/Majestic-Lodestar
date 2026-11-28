@@ -32,7 +32,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 use stratum::document::HashlineResult;
@@ -94,9 +94,9 @@ pub struct OpenReport {
     pub unreplayable: usize,
     /// Why the buffer is unjournaled, when it is.
     pub journal_error: Option<String>,
-    /// Why an incident could not be written to the ledger, when one could
-    /// not: the event happened, and the caller must report it.
-    pub ledger_error: Option<String>,
+    /// Every incident the ledger could not record, with why: each event
+    /// happened, and the caller must report it.
+    pub ledger_errors: Vec<String>,
 }
 
 /// What a save did.
@@ -135,6 +135,10 @@ pub struct Buffer {
     disk_hash: Option<[u8; 32]>,
     /// Set by a background fsync that failed; the next append retries.
     sync_failed: Arc<AtomicBool>,
+    /// Tickets for background fsyncs: only the latest-issued may clear
+    /// `sync_failed`, so an older sync finishing late cannot erase a newer
+    /// failure.
+    sync_issued: Arc<AtomicU64>,
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BufferError + '_ {
@@ -221,6 +225,7 @@ impl Buffer {
             saved_generation: 0,
             disk_hash,
             sync_failed: Arc::new(AtomicBool::new(false)),
+            sync_issued: Arc::new(AtomicU64::new(0)),
         };
         let mut report = OpenReport {
             created,
@@ -228,7 +233,7 @@ impl Buffer {
             replayed: 0,
             unreplayable: 0,
             journal_error: None,
-            ledger_error: None,
+            ledger_errors: Vec::new(),
         };
         if let Err(why) = buffer.start_journal(text.as_bytes(), &mut report) {
             buffer.journal_error = Some(why.clone());
@@ -258,10 +263,12 @@ impl Buffer {
             // disagree. Appending behind it would bury every later record
             // (replay stops there forever), so the journal is set aside and
             // a fresh one holds exactly what replayed.
-            let moved_to = if self.journal_path.exists() {
-                journal::set_aside(&self.journal_path).map_err(|e| e.to_string())?
-            } else {
-                self.journal_path.clone()
+            // Recovery may already have moved a corrupt journal aside; the
+            // evidence is wherever it went, never the fresh journal now at
+            // the canonical path.
+            let moved_to = match &recovered.recovery {
+                Recovery::Quarantined { moved_to, .. } => moved_to.clone(),
+                _ => journal::set_aside(&self.journal_path).map_err(|e| e.to_string())?,
             };
             self.log(
                 IncidentKind::Quarantine,
@@ -338,7 +345,7 @@ impl Buffer {
     /// caller reports it — an owed event is never dropped silently.
     fn log(&self, kind: IncidentKind, detail: &Value, report: &mut OpenReport) {
         if let Err(e) = self.ledger.record(kind, Some(&self.path), detail) {
-            report.ledger_error = Some(format!(
+            report.ledger_errors.push(format!(
                 "a {} incident could not be recorded in {}: {e}",
                 kind.as_str(),
                 self.ledger.path().display()
@@ -412,10 +419,19 @@ impl Buffer {
             match journal.syncer() {
                 Ok(syncer) => {
                     let failed = Arc::clone(&self.sync_failed);
+                    let issued = Arc::clone(&self.sync_issued);
+                    let ticket = issued.fetch_add(1, Ordering::AcqRel) + 1;
                     let spawned = std::thread::Builder::new()
                         .name("mj-journal-sync".into())
                         .spawn(move || {
-                            failed.store(syncer.sync().is_err(), Ordering::Release);
+                            if syncer.sync().is_err() {
+                                failed.store(true, Ordering::Release);
+                            } else if ticket == issued.load(Ordering::Acquire) {
+                                // Only the newest sync covers every record
+                                // so far; an older one cannot clear a
+                                // failure it never saw.
+                                failed.store(false, Ordering::Release);
+                            }
                         });
                     if spawned.is_err() {
                         self.sync_failed.store(true, Ordering::Release);
@@ -536,11 +552,13 @@ impl Buffer {
         let mut attempt = 0;
         let (tmp, mut file) = loop {
             let candidate = dir.join(temp_name(&name, attempt));
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&candidate)
-            {
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            // Owner-only until the original's mode is applied, so the
+            // content is never briefly readable to others.
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            match options.open(&candidate) {
                 Ok(file) => break (candidate, file),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && attempt < 16 => {
                     attempt += 1;
@@ -552,8 +570,10 @@ impl Buffer {
         let written = (|| -> io::Result<()> {
             file.write_all(text.as_bytes())?;
             if let Some(meta) = &original {
-                fs::set_permissions(&tmp, meta.permissions())?;
+                // Owner first: chown(2) clears setuid/setgid, so the mode is
+                // applied after it.
                 ownership_kept = restore_owner(&tmp, meta);
+                fs::set_permissions(&tmp, meta.permissions())?;
             }
             file.sync_all()?;
             fs::rename(&tmp, &self.path)
@@ -570,8 +590,12 @@ impl Buffer {
         let id = self.path.display().to_string();
         match Journal::create(&self.journal_path, text.as_bytes(), &id) {
             Ok(journal) => {
+                // The fresh journal is synced and the old one's records are
+                // in the saved file: an earlier fsync failure is moot.
                 self.journal = Some(journal);
                 self.journal_error = None;
+                self.sync_issued.fetch_add(1, Ordering::AcqRel);
+                self.sync_failed.store(false, Ordering::Release);
             }
             Err(e) => {
                 self.journal = None;

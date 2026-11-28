@@ -445,6 +445,14 @@ pub fn verify(rope: &Rope, refs: &[LineRef]) -> Vec<StaleRef> {
 /// Applies an edit set atomically (§4, §5).
 #[must_use]
 pub fn apply(rope: &Rope, ops: &[Op]) -> Outcome {
+    // An empty set is a no-op (§8): no edits at all, not even the
+    // virtual-terminator pair an unterminated buffer's write would make.
+    if ops.is_empty() {
+        return Outcome::Applied(Applied {
+            rope: rope.clone(),
+            edits: Vec::new(),
+        });
+    }
     if let Some(rejection) = malformed(ops) {
         return Outcome::Rejected(rejection);
     }
