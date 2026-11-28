@@ -32,12 +32,12 @@ stratum = { path = "crates/stratum" }
 # BLAKE3 is the portfolio's content-address primitive: hashline tags,
 # SnapshotId.content_hash, journal and audit digests (PRD #1 §5.2.5).
 blake3 = "1"
-# SIMD byte scanning for newline counts (PRD #1 §6.3 permits memchr where
-# it is measured to matter; every leaf is counted on construction).
-memchr = "2"
 # Timestamps: ISO 8601 UTC with the Z suffix everywhere (Standard §12.5,
 # §14). jiff is the Standard's preferred crate.
 jiff = "0.2"
+# SIMD byte scanning for newline counts (PRD #1 §6.3 permits memchr where
+# it is measured to matter; every leaf is counted on construction).
+memchr = "2"
 # The CLI Standard §3 global flag set, one definition per binary (the
 # help, man pages and completions generate from it).
 clap = { version = "4", features = ["derive"] }
