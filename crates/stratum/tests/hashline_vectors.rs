@@ -621,7 +621,7 @@ fn multi_op_sets_match_the_boundary_model() {
     let mut rng = Rng(0xD1FF);
     let (mut compared, mut skipped) = (0, 0);
     for _ in 0..6000 {
-        let buffer: String = (0..1 + rng.below(8))
+        let buffer: String = (0..=rng.below(8))
             .map(|_| PIECES[rng.below(PIECES.len())])
             .collect();
         let rope = Rope::from(buffer.as_str());
