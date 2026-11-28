@@ -200,3 +200,36 @@ fn an_edit_group_that_does_not_fit_changes_nothing() {
     assert_eq!(document.generation(), 0);
     assert!(document.undo_tree().at_root());
 }
+
+/// Review of #4, finding 2: undo and redo now move the tree only after the
+/// step has applied (peek, apply, then commit). A non-fitting step cannot be
+/// built through the public API, so this checks the committed path keeps
+/// the tree and the text in step across branches.
+#[test]
+fn branching_undo_and_redo_keep_tree_and_text_in_step() {
+    let mut document = Document::with_clock("b", Rope::from("abc"), fixed_clock);
+    let _ = document
+        .edit(vec![Edit {
+            start: 3,
+            removed: String::new(),
+            inserted: "d".into(),
+        }])
+        .expect("edit");
+    let _ = document.undo().expect("undo");
+    // Change the text behind the tree's back by a second branch, then
+    // walk back to the first: every step still fits, so the tree and the
+    // text agree after each move.
+    let _ = document
+        .edit(vec![Edit {
+            start: 0,
+            removed: "a".into(),
+            inserted: "A".into(),
+        }])
+        .expect("edit");
+    let generation = document.generation();
+    let _ = document.undo().expect("undo");
+    assert_eq!(document.text().to_string(), "abc");
+    let _ = document.redo().expect("redo the newest branch");
+    assert_eq!(document.text().to_string(), "Abc");
+    assert_eq!(document.generation(), generation + 2);
+}

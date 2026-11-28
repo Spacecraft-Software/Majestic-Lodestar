@@ -60,9 +60,18 @@ pub const VERSION: u16 = 1;
 /// Bytes of BLAKE3 kept as a frame check.
 const CHECK: usize = 8;
 
-/// A record longer than this is treated as corrupt rather than allocated:
-/// no single step of a text edit is a gigabyte.
-const MAX_RECORD: usize = 1 << 30;
+/// The largest record this build writes or reads. A longer declared length
+/// is corruption, not a torn append, and is never allocated: one step of a
+/// text edit is far below this, and the cap bounds the memory a hostile
+/// journal can make recovery spend.
+const MAX_RECORD: usize = 64 << 20;
+
+/// How far past a bad frame recovery looks for an intact one before it
+/// calls the bad frame a torn tail. A torn append is the last thing in the
+/// file, so any intact frame after it proves corruption instead; a tail
+/// longer than this is quarantined rather than searched, because quarantine
+/// keeps the bytes and truncation does not.
+const TORN_SEARCH: usize = 1 << 20;
 
 /// How a recorded step changed the document, so replay can rebuild the
 /// undo tree as well as the text.
@@ -611,14 +620,7 @@ fn scan(bytes: &[u8]) -> Scan {
             steps.push(step);
             intact = r.at;
         } else {
-            // A frame that runs to or past the end is a torn append; a bad
-            // frame with bytes after it is corruption.
-            let declared_end = bytes
-                .get(frame_start..frame_start + 4)
-                .and_then(|b| b.try_into().ok())
-                .map(u32::from_le_bytes)
-                .map(|len| frame_start + 4 + len as usize + CHECK);
-            let torn = declared_end.is_none_or(|end| end >= bytes.len());
+            let torn = is_torn_tail(bytes, frame_start);
             return Scan {
                 header: Some(header),
                 steps,
@@ -627,6 +629,54 @@ fn scan(bytes: &[u8]) -> Scan {
             };
         }
     }
+}
+
+/// True when the bad frame at `frame_start` is a torn final append: its
+/// declared length is plausible, its frame runs to or past the end, and no
+/// intact frame starts anywhere after it. Anything else is corruption,
+/// which is quarantined — never truncated, so no intact record is lost.
+fn is_torn_tail(bytes: &[u8], frame_start: usize) -> bool {
+    let tail = bytes.len() - frame_start;
+    if tail > TORN_SEARCH {
+        return false;
+    }
+    let declared = bytes
+        .get(frame_start..frame_start + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_le_bytes);
+    if let Some(len) = declared {
+        let len = len as usize;
+        if len > MAX_RECORD || frame_start + 4 + len + CHECK < bytes.len() {
+            return false;
+        }
+    }
+    // An intact frame anywhere after the bad one proves the bad one is not
+    // the last append. Only offsets whose length field describes a frame
+    // that fits are checksummed, and the total checksummed is capped: when
+    // ruling corruption out would cost more, the frame is called corrupt,
+    // which quarantines (keeping every byte) instead of truncating.
+    let mut budget = TORN_SEARCH;
+    for at in frame_start + 1..bytes.len() {
+        let Some(len) = bytes
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_le_bytes)
+        else {
+            continue;
+        };
+        let len = len as usize;
+        if len > MAX_RECORD || at + 4 + len + CHECK > bytes.len() {
+            continue;
+        }
+        if len > budget {
+            return false;
+        }
+        budget -= len;
+        if read_record(&mut Reader { bytes, at }).is_some() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Why a header did not read.
@@ -689,6 +739,8 @@ fn read_record(r: &mut Reader<'_>) -> Option<Step> {
     for _ in 0..count {
         let start = usize::try_from(p.u64()?).ok()?;
         let removed_len = p.u32()? as usize;
+        // A start whose removed range would overflow is corruption.
+        start.checked_add(removed_len)?;
         let removed = String::from_utf8(p.take(removed_len)?.to_vec()).ok()?;
         let inserted_len = p.u32()? as usize;
         let inserted = String::from_utf8(p.take(inserted_len)?.to_vec()).ok()?;

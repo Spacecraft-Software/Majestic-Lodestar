@@ -104,6 +104,19 @@ impl UndoTree {
         id
     }
 
+    /// The edits [`UndoTree::undo`] would return, without moving.
+    #[must_use]
+    pub fn peek_undo(&self) -> Option<Vec<Edit>> {
+        (!self.at_root()).then(|| invert_all(&self.nodes[self.current].edits))
+    }
+
+    /// The edits [`UndoTree::redo`] would return, without moving.
+    #[must_use]
+    pub fn peek_redo(&self) -> Option<Vec<Edit>> {
+        let child = self.nodes[self.current].redo_child?;
+        Some(self.nodes[child].edits.clone())
+    }
+
     /// Steps back to the parent, returning the edits that undo the step —
     /// or `None` at the root.
     pub fn undo(&mut self) -> Option<Vec<Edit>> {

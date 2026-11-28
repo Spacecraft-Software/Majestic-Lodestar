@@ -41,10 +41,11 @@ pub enum EditError {
 }
 
 impl Edit {
-    /// The end of the removed range.
+    /// The end of the removed range (saturating: an edit whose range would
+    /// overflow ends at `usize::MAX`, past any buffer, and so never fits).
     #[must_use]
     pub fn end(&self) -> usize {
-        self.start + self.removed.len()
+        self.start.saturating_add(self.removed.len())
     }
 
     /// The edit that undoes this one.

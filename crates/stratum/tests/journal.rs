@@ -154,6 +154,54 @@ fn a_corrupt_prefix_is_quarantined_and_the_intact_steps_re_recorded() {
     assert_eq!(again.steps, steps[..1]);
 }
 
+/// Review of #4, finding 1: a corrupted length that points past the end is
+/// not a torn tail when intact records follow; they are kept by quarantine,
+/// never truncated away.
+#[test]
+fn a_corrupt_length_quarantines_instead_of_truncating_intact_records() {
+    for bad_len in [0x7FFF_FFFF_u32, 200] {
+        let dir = Scratch::new("corrupt-length");
+        let steps = three_steps(&dir.path());
+        let mut bytes = fs::read(dir.path()).expect("read");
+        let header_len = 8 + 2 + 2 + 32 + 8 + 4 + "/tmp/hello.txt".len() + 8;
+        let first_frame = 4 + (1 + 8 + 4 + 8 + 4 + 4 + " world".len()) + 8;
+        let at = header_len + first_frame;
+        bytes[at..at + 4].copy_from_slice(&bad_len.to_le_bytes());
+        fs::write(dir.path(), &bytes).expect("write");
+        let (_, recovered) = Journal::open(&dir.path(), BASE, "/tmp/hello.txt").expect("open");
+        assert!(
+            matches!(recovered.recovery, Recovery::Quarantined { .. }),
+            "length {bad_len:#x}: {:?}",
+            recovered.recovery
+        );
+        assert_eq!(recovered.steps, steps[..1]);
+    }
+}
+
+/// Review of #4, finding 4: a record whose edit range would overflow is
+/// corruption, never a step.
+#[test]
+fn an_overflowing_edit_range_is_not_a_step() {
+    let dir = Scratch::new("overflow");
+    let mut journal = Journal::create(&dir.path(), BASE, "f").expect("create");
+    journal
+        .append(&Step {
+            kind: StepKind::Edit,
+            generation: 1,
+            edits: vec![Edit {
+                start: usize::MAX,
+                removed: "x".into(),
+                inserted: String::new(),
+            }],
+        })
+        .expect("append");
+    let report = journal::inspect(&dir.path())
+        .expect("reads")
+        .expect("exists");
+    assert_eq!(report.steps, 0);
+    assert_ne!(report.state, "clean");
+}
+
 #[test]
 fn a_journal_for_other_content_is_set_aside_not_replayed() {
     let dir = Scratch::new("base");

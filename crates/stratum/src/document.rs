@@ -129,23 +129,20 @@ impl Document {
         }
     }
 
-    /// Undoes one step, or returns `None` at the root.
+    /// Undoes one step, or returns `None` at the root. The tree moves only
+    /// once the step has applied to the text, so a step that does not fit
+    /// (the tree and the text would disagree) is refused and both stay put.
     pub fn undo(&mut self) -> Option<SnapshotId> {
-        let edits = self.undo.undo()?;
-        self.replay(&edits)
+        let rope = apply_all(&self.rope, &self.undo.peek_undo()?).ok()?;
+        let _ = self.undo.undo();
+        Some(self.advance(rope))
     }
 
-    /// Redoes one step, or returns `None` when there is no future.
+    /// Redoes one step, or returns `None` when there is no future; the same
+    /// verify-then-move rule as [`Document::undo`].
     pub fn redo(&mut self) -> Option<SnapshotId> {
-        let edits = self.undo.redo()?;
-        self.replay(&edits)
-    }
-
-    fn replay(&mut self, edits: &[Edit]) -> Option<SnapshotId> {
-        // The tree only holds groups that applied to the text it walks,
-        // so a failure here would mean the tree and the text disagree.
-        // Refuse the step rather than corrupt the buffer.
-        let rope = apply_all(&self.rope, edits).ok()?;
+        let rope = apply_all(&self.rope, &self.undo.peek_redo()?).ok()?;
+        let _ = self.undo.redo();
         Some(self.advance(rope))
     }
 
