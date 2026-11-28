@@ -727,6 +727,7 @@ version = "0.0.1"
 dependencies = [
  "blake3",
  "datum",
+ "jiff",
  "memchr",
  "serde_json",
  "thiserror",

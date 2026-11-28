@@ -116,8 +116,19 @@ fn every_hashline_vector_replays_byte_exactly() {
         let outcome = hashline::apply(&rope, &ops);
         let expect = &doc["expect"];
         let ok = match (expect["result"].as_str(), &outcome) {
-            (Some("applied"), Outcome::Applied(after)) => {
-                after.to_string() == expect["text"].as_str().expect("text")
+            (Some("applied"), Outcome::Applied(applied)) => {
+                let want = expect["text"].as_str().expect("text");
+                // The recorded edits replay the change exactly, and their
+                // inverses take it back: what the undo tree and the
+                // journal will store is faithful.
+                let replayed =
+                    stratum::edit::apply_all(&rope, &applied.edits).expect("edits replay");
+                let undone =
+                    stratum::edit::apply_all(&replayed, &stratum::edit::invert_all(&applied.edits))
+                        .expect("inverses replay");
+                applied.rope.to_string() == want
+                    && replayed.to_string() == want
+                    && undone.to_string() == buffer
             }
             (Some("stale"), Outcome::Stale(stale)) => {
                 let got: Vec<String> = stale
@@ -133,7 +144,7 @@ fn every_hashline_vector_replays_byte_exactly() {
         };
         if !ok {
             let got = match &outcome {
-                Outcome::Applied(after) => format!("applied {:?}", after.to_string()),
+                Outcome::Applied(applied) => format!("applied {:?}", applied.rope.to_string()),
                 other => format!("{other:?}"),
             };
             failures.push(format!(
@@ -231,7 +242,7 @@ fn tagged(rope: &Rope, line: usize) -> LineRef {
 
 fn applied_text(buffer: &str, ops: &[Op]) -> String {
     match hashline::apply(&Rope::from(buffer), ops) {
-        Outcome::Applied(after) => after.to_string(),
+        Outcome::Applied(applied) => applied.rope.to_string(),
         other => panic!("{buffer:?}: expected applied, got {other:?}"),
     }
 }
@@ -732,7 +743,7 @@ fn multi_op_sets_match_the_boundary_model() {
         }
         let want = model::finish(&original, out);
         let got = match outcome {
-            Outcome::Applied(after) => after.to_string(),
+            Outcome::Applied(applied) => applied.rope.to_string(),
             other => panic!("buffer {buffer:?}, ops {ops:?}: {other:?}"),
         };
         assert_eq!(got, want, "buffer {buffer:?}, ops {ops:?}");
