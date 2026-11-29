@@ -280,6 +280,48 @@ fn mj_ed_refuses_to_quit_with_unsaved_changes_once() {
     );
 }
 
+/// `@` and more text is never a one-character buffer name (PRD #1
+/// v1.75.1: Vim runs `:@Tags` and `:@ tags` as register `t`), and text
+/// after a command that takes none is refused, never ignored: `ed`'s
+/// `w FILE` writes to FILE, so running it as a bare `w` would re-mean it.
+#[test]
+fn mj_ed_refuses_text_it_would_otherwise_ignore() {
+    let dir = Scratch::new("ed-trailing");
+    let path = dir.file("f.txt", "x\n");
+    let other = path.with_file_name("other.txt");
+    let script = format!(
+        "@Tags\n@ tags\n@tags x\nw {}\nq x\n,p\n\
+         @apply [{{\"op\":\"replace\",\"ref\":\"1:{}\",\"text\":\"y\"}}]\nq\nq x\nq\nQ\n",
+        other.display(),
+        tag_of("x")
+    );
+    let out = ed(&path, &dir.state(), &script, true);
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    let refused = |i: usize, code: &str, why: &str| {
+        assert_eq!(lines[i]["ok"], false, "{why}");
+        assert_eq!(lines[i]["error"]["code"], code, "{why}");
+    };
+    refused(1, "ed.command.unknown", "@Tags is not register t");
+    refused(2, "ed.command.unknown", "@ tags is not register t");
+    refused(3, "ed.command.unknown", "@tags takes no argument");
+    refused(4, "ed.command.unknown", "ed's w FILE writes to FILE");
+    assert!(!other.exists(), "w FILE wrote nothing");
+    refused(5, "ed.command.unknown", "q takes no argument");
+    assert_eq!(lines[6]["data"]["text"], "x\n", "the session ran on");
+    refused(8, "ed.buffer.unsaved", "q warns once");
+    refused(9, "ed.command.unknown", "q x is not q");
+    refused(10, "ed.buffer.unsaved", "so the next q warns again");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        fs::read_to_string(&path).expect("read"),
+        "x\n",
+        "nothing written"
+    );
+}
+
 fn doctor(state: &str) -> (Option<i32>, Value) {
     let out = Command::new(MJ)
         .args(["doctor", "--json"])

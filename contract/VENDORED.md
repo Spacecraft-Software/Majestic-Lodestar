@@ -22,6 +22,7 @@ re-vendor with `tools/vendor-contract.sh <spec-checkout>`.
 |---|---|---|
 | 2026-11-28 | `f95c10e` | PRD #1 v1.74.0, Hashline Spec v1.13.0, Contract-Schemas v1.34.0 |
 | 2026-11-29 | `8d3b47f` | PRD #1 v1.75.0 (Scribe command naming, MJ-SCR-0026..0028), Hashline Spec v1.13.0, Contract-Schemas v1.34.0 |
+| 2026-11-29 | `3e3110f` | PRD #1 v1.75.1 (`@` + a word is never `ex`'s execute-buffer, MJ-SCR-0028), Hashline Spec v1.13.0, Contract-Schemas v1.34.0 |
 
 `tools/gate.sh` proves the copy is still byte-identical when
 `MAJESTIC_SPEC` names a checkout of the specification workspace.

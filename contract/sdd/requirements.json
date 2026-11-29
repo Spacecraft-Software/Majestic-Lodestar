@@ -4813,7 +4813,7 @@
     {
       "id": "MJ-SCR-0028",
       "unit": "scribe",
-      "statement": "A Majestic command with no lineage counterpart MUST be spelled `@` followed immediately by a lowercase name of two or more letters, from the closed set PRD-01 names (`@tags` and `@apply` at M0), and any other `@` name MUST be refused with `ed.command.unknown`.",
+      "statement": "A Majestic command with no lineage counterpart MUST be spelled `@` followed immediately by a lowercase name of two or more letters, from the closed set PRD-01 names (`@tags` and `@apply` at M0); such a name MUST NOT be read as `ex`'s execute-buffer command on its first letter (as Vim reads `:@tags`), and any other `@` name MUST be refused with `ed.command.unknown`.",
       "source": "PRD-01 §6.10",
       "milestone": "M0",
       "applicability": "INVARIANT",
