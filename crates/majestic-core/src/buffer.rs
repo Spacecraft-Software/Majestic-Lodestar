@@ -630,6 +630,23 @@ impl Buffer {
         self.saved_generation = self.doc.generation();
         self.disk_hash = Some(hash_of(text.as_bytes()));
         let id = self.path.display().to_string();
+        // Only the holder of the journal's lock may write it: a buffer that
+        // opened locked out (another editor of this file holds it) takes
+        // the lock now if it has come free, and otherwise stays unjournaled
+        // rather than truncating a journal someone else is appending to.
+        if self.journal_lock.is_none() {
+            match journal::lock(&self.journal_path) {
+                Ok(lock) => self.journal_lock = Some(lock),
+                Err(e) => {
+                    self.journal = None;
+                    self.journal_error = Some(e.to_string());
+                    return Ok(SaveReport {
+                        directory_synced,
+                        ownership_kept,
+                    });
+                }
+            }
+        }
         match Journal::create(&self.journal_path, text.as_bytes(), &id) {
             Ok(journal) => {
                 // The fresh journal is synced and the old one's records are

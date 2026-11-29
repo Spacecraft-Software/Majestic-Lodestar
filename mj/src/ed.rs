@@ -11,18 +11,28 @@
 //!
 //! | Command | Effect |
 //! |---|---|
-//! | `t` or `,t` | the tagged listing, `LINE:TAG  text` |
-//! | `p` or `,p` | the buffer's text |
-//! | `h OPS` | apply a hashline edit set (a JSON array of `hashline.v1` ops) |
-//! | `u` / `U` | undo / redo |
+//! | `@tags` | the tagged listing, `LINE:TAG  text` |
+//! | `,p` | the buffer's text |
+//! | `@apply OPS` | apply a hashline edit set (a JSON array of `hashline.v1` ops) |
+//! | `u` / `@redo` | undo / redo |
+//! | `h` | explain the last error |
 //! | `w` / `w!` | write; `w!` writes over a change made on disk |
-//! | `q` / `Q` | quit; `q` refuses while there are unsaved changes |
+//! | `q` / `Q` | quit; `q` refuses once while there are unsaved changes |
 //!
-//! In human mode an error prints `?` and its reason on stderr, as `ed`
-//! does; in machine mode every command answers one JSON line. As `ed` does
-//! with a script, the exit status is 1 when any command failed. A refused
-//! hashline set (stale, or rejected) is an answer, not a failure: its data
-//! carries `rejected` and the current refs to retry with.
+//! **No command takes a letter `ed` or `ex` already gives a different
+//! meaning.** Where `ed` has the command, it means what it means in `ed`
+//! (`,p`, `u`, `h`, `w`, `q`, `Q`; `w!` is `ex`'s). Majestic's own
+//! additions carry an `@` prefix, a character neither `ed` nor Scribe's
+//! planned `ed`/`ex` vocabulary uses, so the full M1 command set
+//! (MJ-SCR-0002/0003) can land without re-meaning anything here. Addresses
+//! arrive with it; until then `p` alone (the current line, in `ed`) is
+//! refused rather than redefined.
+//!
+//! In human mode an error prints `?` and its reason on stderr; in machine
+//! mode every command answers one JSON line. Exit status (MJ-SCR-0021): 0
+//! clean, 1 when any command failed, 2 when the file could not be opened.
+//! A refused hashline set (stale, or rejected) is an answer, not a
+//! failure: its data carries `rejected` and the current refs to retry with.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -67,6 +77,8 @@ struct Ed {
     buffer: String,
     modified: bool,
     warned_quit: bool,
+    /// The last error's explanation, for `h`.
+    last_error: Option<String>,
     /// `--dry-run`: edits are previews, nothing is journaled or written.
     dry_run: bool,
 }
@@ -87,11 +99,41 @@ impl Ed {
             .to_owned())
     }
 
+    /// `@apply OPS`: one hashline set; a refusal is an answer, not an error.
+    fn apply(&mut self, rest: &str) -> Result<Reply, CliError> {
+        let ops = serde_json::from_str::<Value>(rest).map_err(|e| {
+            usage(&format!(
+                "`@apply` takes a JSON array of hashline.v1 ops: {e}"
+            ))
+        })?;
+        let data = self.call(
+            "edit.apply",
+            &[("ops", ops), ("dry_run", Value::Bool(self.dry_run))],
+        )?;
+        let applied = data["ok"] == true;
+        if applied {
+            self.modified = true;
+        }
+        let summary = if applied {
+            String::new()
+        } else {
+            let now = data["stale_refs"]
+                .as_array()
+                .map(|r| {
+                    let refs: Vec<&str> = r.iter().filter_map(Value::as_str).collect();
+                    format!(": now {}", refs.join(" "))
+                })
+                .unwrap_or_default();
+            format!("? {}{now}\n", data["reason"].as_str().unwrap_or("rejected"))
+        };
+        Ok(Reply::Text(summary, data))
+    }
+
     fn run(&mut self, line: &str) -> Reply {
         let (cmd, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let rest = rest.trim();
         let result = match cmd {
-            "t" | ",t" => self.text().map(|text| {
+            "@tags" => self.text().map(|text| {
                 let rope = stratum::Rope::from(text.as_str());
                 let listing = hashline::listing(&rope);
                 let mut out = listing.join("\n");
@@ -103,45 +145,14 @@ impl Ed {
                     json!({"listing": listing, "lines": lines::count(&rope)}),
                 )
             }),
-            "p" | ",p" => self
+            ",p" => self
                 .text()
                 .map(|text| Reply::Text(text.clone(), json!({"text": text}))),
-            "h" => match serde_json::from_str::<Value>(rest) {
-                Ok(ops) => self
-                    .call(
-                        "edit.apply",
-                        &[("ops", ops), ("dry_run", Value::Bool(self.dry_run))],
-                    )
-                    .map(|data| {
-                        let applied = data["ok"] == true;
-                        if applied {
-                            self.modified = true;
-                        }
-                        let summary = if applied {
-                            String::new()
-                        } else {
-                            format!(
-                                "? {}{}\n",
-                                data["reason"].as_str().unwrap_or("rejected"),
-                                data["stale_refs"]
-                                    .as_array()
-                                    .map(|r| format!(
-                                        ": now {}",
-                                        r.iter()
-                                            .filter_map(Value::as_str)
-                                            .collect::<Vec<_>>()
-                                            .join(" ")
-                                    ))
-                                    .unwrap_or_default()
-                            )
-                        };
-                        Reply::Text(summary, data)
-                    }),
-                Err(e) => Err(usage(&format!(
-                    "`h` takes a JSON array of hashline.v1 ops: {e}"
-                ))),
-            },
-            "u" | "U" => self
+            "p" => Err(usage(
+                "addressed commands arrive with Scribe at M1; `,p` prints the whole buffer",
+            )),
+            "@apply" => self.apply(rest),
+            "u" | "@redo" => self
                 .call(if cmd == "u" { "undo" } else { "redo" }, &[])
                 .map(|data| {
                     if data["ok"] == true {
@@ -149,6 +160,16 @@ impl Ed {
                     }
                     Reply::Text(String::new(), data)
                 }),
+            "h" => {
+                let explanation = self
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| "no error".to_owned());
+                Ok(Reply::Text(
+                    format!("{explanation}\n"),
+                    json!({"last_error": explanation}),
+                ))
+            }
             // Under --dry-run a write is reported, never made.
             "w" | "w!" if self.dry_run => Ok(Reply::Text(
                 String::new(),
@@ -173,6 +194,9 @@ impl Ed {
                 envelope::echo(other)
             ))),
         };
+        if let Err(e) = &result {
+            self.last_error = Some(e.message.clone());
+        }
         if cmd != "q" {
             self.warned_quit = false;
         }
@@ -215,7 +239,12 @@ pub fn run(
             "buffer.open",
             &params(&[("path", Value::String(path.display().to_string()))]),
         )
-        .unwrap_or_else(|| Err(usage("internal: no buffer.open")))?;
+        .unwrap_or_else(|| Err(usage("internal: no buffer.open")))
+        .map_err(|mut e| {
+            // MJ-SCR-0021: a startup failure exits 2, whatever the cause.
+            e.exit = ExitCode::Usage;
+            e
+        })?;
     let buffer = opened["buffer_id"].as_str().unwrap_or("b1").to_owned();
     if machine {
         let line = json!({"command": "open", "ok": true, "data": opened});
@@ -232,6 +261,7 @@ pub fn run(
         buffer,
         modified: opened["replayed"].as_u64().is_some_and(|n| n > 0),
         warned_quit: false,
+        last_error: None,
         dry_run,
     };
     let mut all_ok = true;

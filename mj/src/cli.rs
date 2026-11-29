@@ -55,17 +55,19 @@ fn describe_footer() -> String {
 /// The `mj ed --help` footer.
 fn ed_footer() -> String {
     format!(
-        "COMMANDS (one per line on stdin):
-  t        the tagged listing, LINE:TAG  text
-  p        the buffer's text
-  h OPS    apply a hashline edit set (a JSON array of hashline.v1 ops)
-  u / U    undo / redo
-  w / w!   write; w! writes over a change made on disk
-  q / Q    quit; q refuses while there are unsaved changes
+        "COMMANDS (one per line on stdin; ed's letters keep ed's meaning,
+Majestic's additions start with @):
+  @tags        the tagged listing, LINE:TAG  text
+  ,p           the buffer's text
+  @apply OPS   apply a hashline edit set (a JSON array of hashline.v1 ops)
+  u / @redo    undo / redo
+  h            explain the last error
+  w / w!       write; w! writes over a change made on disk
+  q / Q        quit; q refuses once while there are unsaved changes
 
 EXAMPLES:
-  printf 't\\n' | mj ed notes.txt              the tagged listing
-  printf 't\\nw\\nq\\n' | mj ed --json notes.txt   a JSON transcript, one line per command
+  printf '@tags\\n' | mj ed notes.txt               the tagged listing
+  printf '@tags\\nw\\nq\\n' | mj ed --json notes.txt   a JSON transcript, one line per command
 
 {}",
         ident::attribution()

@@ -372,3 +372,34 @@ fn a_save_keeps_the_original_mode() {
     let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o7777;
     assert_eq!(mode, 0o2754);
 }
+
+/// Two editors of one file: the second opens locked out of the journal,
+/// runs unjournaled, and its save never truncates the journal the first is
+/// appending to.
+#[test]
+fn a_second_editor_never_writes_the_first_editors_journal() {
+    let dir = Scratch::new("two-editors");
+    let path = dir.file("m.txt", "a\n");
+    let mut first = open(&path, &dir.state());
+    let (mut second, report) = Buffer::open(&path, &dir.state()).expect("opens");
+    assert!(report.journal_error.is_some(), "the second is locked out");
+    let ack = second.edit(insert(0, "2")).expect("edit");
+    assert!(!ack.journaled);
+    let _ = second.save().expect("save");
+    assert!(
+        second.journal_error().is_some(),
+        "still locked out after saving"
+    );
+    // The first editor's journal is intact and still its own.
+    let ack = first.edit(insert(0, "1")).expect("edit");
+    assert!(ack.journaled);
+    drop(second);
+    drop(first);
+    let (_, reopened) = Buffer::open(&path, &dir.state()).expect("reopens");
+    // The first editor's step was written against "a\n", but the file is now
+    // "2a\n": its journal is set aside, never replayed onto other content.
+    assert!(
+        matches!(reopened.recovery, Some(Recovery::BaseMismatch { .. })),
+        "{reopened:?}"
+    );
+}

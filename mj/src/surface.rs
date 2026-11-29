@@ -151,8 +151,8 @@ fn tools() -> Vec<ToolDef> {
                 "additionalProperties": false
             }),
             examples: &[
-                "printf 't\\n' | mj ed notes.txt",
-                "printf 't\\nw\\nq\\n' | mj ed --json notes.txt",
+                "printf '@tags\\n' | mj ed notes.txt",
+                "printf '@tags\\nw\\nq\\n' | mj ed --json notes.txt",
             ],
         },
         ToolDef {
