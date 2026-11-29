@@ -27,14 +27,24 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-/// True when the checkout is a git work tree (a source copy without `.git`,
-/// such as a Nix build's, is not).
+/// True when this tree is itself the top of a git work tree. A source copy
+/// without `.git` is not, even when it sits inside some other checkout:
+/// `--is-inside-work-tree` would answer for that outer repository, whose
+/// index lists nothing here, and the checks would pass unchecked.
 fn in_git() -> bool {
-    Command::new("git")
-        .args(["rev-parse", "--is-inside-work-tree"])
+    let Ok(out) = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
         .current_dir(root())
         .output()
-        .is_ok_and(|o| o.status.success())
+    else {
+        return false;
+    };
+    let top = String::from_utf8_lossy(&out.stdout);
+    out.status.success()
+        && fs::canonicalize(top.trim_end_matches(['\n', '\r']))
+            .ok()
+            .zip(fs::canonicalize(root()).ok())
+            .is_some_and(|(top, here)| top == here)
 }
 
 /// MJ-PLT-0016: the Standard §5.2 posture files are present — the root
