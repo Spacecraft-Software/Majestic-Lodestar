@@ -195,7 +195,7 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
         });
     }
     if cli.headless {
-        return serve_headless(command);
+        return serve_headless(command, cli.dry_run);
     }
     match &cli.sub {
         Some(Sub::Schema { name }) => match surface::schema(provider(cli), name.as_deref()) {
@@ -217,10 +217,11 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
         }
         Some(Sub::Ed { file }) => {
             let stdin = io::stdin();
+            let session = session::Session::from_env().dry_run(cli.dry_run);
             match ed::run(
+                session,
                 file,
                 mode.is_machine(),
-                cli.dry_run,
                 command,
                 stdin.lock(),
                 io::stdout().lock(),
@@ -277,9 +278,9 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
     }
 }
 
-fn serve_headless(command: &str) -> ProcessExit {
+fn serve_headless(command: &str, dry_run: bool) -> ProcessExit {
     let stdin = io::stdin();
-    match headless::serve(stdin.lock(), io::stdout().lock()) {
+    match headless::serve(stdin.lock(), io::stdout().lock(), dry_run) {
         Ok(()) => ProcessExit::SUCCESS,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ProcessExit::SUCCESS,
         Err(e) => {

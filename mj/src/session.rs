@@ -44,6 +44,13 @@ impl Slot {
         }
     }
 
+    fn document(&self) -> &Document {
+        match self {
+            Slot::File(b) => b.document(),
+            Slot::Scratch(d) => d,
+        }
+    }
+
     fn snapshot(&self) -> SnapshotId {
         match self {
             Slot::File(b) => b.document().snapshot_id(),
@@ -59,6 +66,8 @@ pub struct Session {
     buffers: BTreeMap<String, Slot>,
     next: u64,
     recovered: usize,
+    /// `--dry-run`: every verb previews; see [`Session::dry_run`].
+    dry_run: bool,
 }
 
 fn error(code: &str, message: impl Into<String>, exit: ExitCode, hint: &str) -> CliError {
@@ -110,7 +119,18 @@ impl Session {
             buffers: BTreeMap::new(),
             next: 1,
             recovered: 0,
+            dry_run: false,
         }
+    }
+
+    /// Makes every verb a preview (`--dry-run`): a file opens through
+    /// [`Buffer::preview`] — its journal replayed in memory, never repaired,
+    /// locked or logged — edits and undo/redo answer what they would do,
+    /// and a save answers `would_write`. Nothing on disk changes.
+    #[must_use]
+    pub fn dry_run(mut self, on: bool) -> Self {
+        self.dry_run = on;
+        self
     }
 
     /// A session on the state directory the environment names
@@ -192,8 +212,13 @@ impl Session {
         match (path, content) {
             (Some(path), None) => {
                 let state = self.state.as_ref().ok_or_else(state_unresolved)?;
-                let (buffer, report) = Buffer::open(&PathBuf::from(path), state)
-                    .map_err(|e| buffer_error(&e, None))?;
+                let open = if self.dry_run {
+                    Buffer::preview
+                } else {
+                    Buffer::open
+                };
+                let (buffer, report) =
+                    open(&PathBuf::from(path), state).map_err(|e| buffer_error(&e, None))?;
                 // One file, one buffer: a second open of a path this session
                 // already holds answers the open buffer, never a second copy
                 // writing the same journal.
@@ -221,6 +246,12 @@ impl Session {
                 });
                 if let Some(recovery) = &report.recovery {
                     out["recovery"] = Value::String(recovery_name(recovery).to_owned());
+                }
+                if self.dry_run {
+                    out["dry_run"] = Value::Bool(true);
+                    if let Some(would) = report.would_recover {
+                        out["would_recover"] = Value::String(would.to_owned());
+                    }
                 }
                 if report.unreplayable > 0 {
                     out["unreplayable"] = Value::from(report.unreplayable);
@@ -260,10 +291,11 @@ impl Session {
                 "mj schema --json",
             )
         })?;
-        let dry_run = params
-            .get("dry_run")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let dry_run = self.dry_run
+            || params
+                .get("dry_run")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
         let (_, slot) = self.slot_mut(params)?;
         if dry_run {
             return Ok(match hashline::apply(slot.text(), &ops) {
@@ -320,6 +352,29 @@ impl Session {
     }
 
     fn step(&mut self, params: &Map<String, Value>, undo: bool) -> Result<Value, CliError> {
+        if self.dry_run {
+            // A preview of the step: the edits it would apply, nothing moved.
+            let (_, slot) = self.slot(params)?;
+            let tree = slot.document().undo_tree();
+            let edits = if undo {
+                tree.peek_undo()
+            } else {
+                tree.peek_redo()
+            };
+            let mut out = json!({
+                "would_apply": edits.is_some(),
+                "snapshot": snapshot_json(&slot.snapshot()),
+            });
+            if let Some(edits) = edits {
+                out["diff"] = edits
+                    .iter()
+                    .map(
+                        |e| json!({"start": e.start, "removed": e.removed, "inserted": e.inserted}),
+                    )
+                    .collect();
+            }
+            return Ok(out);
+        }
         let (_, slot) = self.slot_mut(params)?;
         let moved = match slot {
             Slot::File(buffer) => {
@@ -344,6 +399,7 @@ impl Session {
             .get("force")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let dry_run = self.dry_run;
         let (id, slot) = self.slot_mut(params)?;
         let Slot::File(buffer) = slot else {
             return Err(error(
@@ -353,6 +409,9 @@ impl Session {
                 r#"{"command":"buffer.list"}"#,
             ));
         };
+        if dry_run {
+            return Ok(json!({"would_write": true, "written": false}));
+        }
         let report = if force {
             buffer.save_over()
         } else {

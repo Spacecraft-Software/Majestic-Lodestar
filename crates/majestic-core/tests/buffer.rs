@@ -403,3 +403,34 @@ fn a_second_editor_never_writes_the_first_editors_journal() {
         "{reopened:?}"
     );
 }
+
+/// A dry-run open shows what a real open would — the journal's unsaved
+/// step replayed in memory — but locks, repairs and logs nothing, and its
+/// save is refused.
+#[test]
+fn a_preview_replays_in_memory_and_never_writes() {
+    let dir = Scratch::new("preview");
+    let path = dir.file("p.txt", "a\n");
+    let journal = {
+        let mut first = open(&path, &dir.state());
+        assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+        first.journal_path().to_owned()
+    };
+    let before = fs::read(&journal).expect("journal");
+    let (mut preview, report) = Buffer::preview(&path, &dir.state()).expect("previews");
+    assert_eq!(report.replayed, 1);
+    assert_eq!(report.recovery, None, "nothing was repaired");
+    assert_eq!(report.would_recover, Some("clean"));
+    assert_eq!(preview.text().to_string(), "1a\n");
+    // A real editor can still take the journal: a preview holds no lock.
+    let (real, real_report) = Buffer::open(&path, &dir.state()).expect("opens");
+    assert!(real_report.journal_error.is_none(), "{real_report:?}");
+    drop(real);
+    assert!(matches!(preview.save(), Err(BufferError::DryRun { .. })));
+    assert!(matches!(
+        preview.save_over(),
+        Err(BufferError::DryRun { .. })
+    ));
+    assert_eq!(fs::read_to_string(&path).expect("read"), "a\n");
+    assert_eq!(fs::read(&journal).expect("journal"), before);
+}

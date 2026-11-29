@@ -27,6 +27,7 @@
 //! labels are not carried over.
 
 use std::collections::hash_map::RandomState;
+use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Write};
@@ -78,6 +79,13 @@ pub enum BufferError {
         /// The path.
         path: PathBuf,
     },
+    /// The buffer was opened for a dry run ([`Buffer::preview`]): it is
+    /// never written.
+    #[error("{path} was opened for a dry run; nothing is written")]
+    DryRun {
+        /// The file.
+        path: PathBuf,
+    },
     /// The file changed on disk since the buffer read it; saving would
     /// overwrite those changes. [`Buffer::save_over`] saves anyway.
     #[error("{path} changed on disk since it was opened; saving would overwrite that change")]
@@ -104,6 +112,11 @@ pub struct OpenReport {
     /// Every incident the ledger could not record, with why: each event
     /// happened, and the caller must report it.
     pub ledger_errors: Vec<String>,
+    /// For a dry run ([`Buffer::preview`]), what a real open would find in
+    /// the journal — `clean`, `torn-tail`, `quarantined` or
+    /// `base-mismatch` — where `recovery` is `None` because nothing was
+    /// repaired. `None` for a real open, or when there is no journal.
+    pub would_recover: Option<&'static str>,
 }
 
 /// What a save did.
@@ -142,6 +155,8 @@ pub struct Buffer {
     disk_hash: Option<[u8; 32]>,
     /// Set by a background fsync that failed; the next append retries.
     sync_failed: Arc<AtomicBool>,
+    /// Opened by [`Buffer::preview`]: never journaled, logged or saved.
+    dry_run: bool,
     /// The exclusive hold on this file's journal, while the buffer has it;
     /// held for its `Drop`, which releases the lock with the buffer.
     journal_lock: Option<journal::Lock>,
@@ -241,6 +256,57 @@ impl Buffer {
     /// ledger trouble is never an error here: it is reported in
     /// [`OpenReport`].
     pub fn open(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
+        let (mut buffer, mut report, text) = Self::read(path, state)?;
+        if let Err(why) = buffer.start_journal(text.as_bytes(), &mut report) {
+            buffer.journal_error = Some(why.clone());
+            report.journal_error = Some(why);
+        }
+        Ok((buffer, report))
+    }
+
+    /// Opens `path` for a dry run: the buffer holds what [`Buffer::open`]
+    /// would show — an intact journal prefix written against exactly this
+    /// content is replayed, in memory — but nothing is repaired, locked,
+    /// journaled or logged, and a save is refused
+    /// ([`BufferError::DryRun`]). [`OpenReport::would_recover`] says what a
+    /// real open would find.
+    ///
+    /// # Errors
+    ///
+    /// As [`Buffer::open`].
+    pub fn preview(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
+        let (mut buffer, mut report, text) = Self::read(path, state)?;
+        buffer.dry_run = true;
+        let mut why = "a dry run journals nothing".to_owned();
+        match journal::peek(&buffer.journal_path) {
+            Ok(None) => {}
+            Ok(Some(peeked)) => {
+                let fits = peeked
+                    .header
+                    .as_ref()
+                    .is_none_or(|h| h.written_against(text.as_bytes()));
+                report.would_recover = Some(match peeked.state {
+                    _ if !fits => "base-mismatch",
+                    "corrupt" => "quarantined",
+                    other => other,
+                });
+                if fits {
+                    report.replayed = buffer.replay(&peeked.steps);
+                    report.unreplayable = peeked.steps.len() - report.replayed;
+                }
+            }
+            Err(e) => {
+                let _ = write!(why, "; the journal could not be read: {e}");
+            }
+        }
+        buffer.journal_error = Some(why.clone());
+        report.journal_error = Some(why);
+        Ok((buffer, report))
+    }
+
+    /// Reads `path` into an unjournaled buffer: the part of opening that
+    /// touches nothing but the file.
+    fn read(path: &Path, state: &StateDir) -> Result<(Self, OpenReport, String), BufferError> {
         let path = canonical(path);
         let (bytes, created) = match read_regular(&path) {
             Ok(bytes) => (bytes, false),
@@ -253,7 +319,7 @@ impl Buffer {
         let text = String::from_utf8(bytes)
             .map_err(|_not_utf8| BufferError::NotUtf8 { path: path.clone() })?;
         let id = path.display().to_string();
-        let mut buffer = Self {
+        let buffer = Self {
             doc: Document::new(id, Rope::from(text.as_str())),
             journal_path: state.journal_for(&path),
             path,
@@ -264,21 +330,19 @@ impl Buffer {
             disk_hash,
             sync_failed: Arc::new(AtomicBool::new(false)),
             sync_issued: Arc::new(AtomicU64::new(0)),
+            dry_run: false,
             journal_lock: None,
         };
-        let mut report = OpenReport {
+        let report = OpenReport {
             created,
             recovery: None,
             replayed: 0,
             unreplayable: 0,
             journal_error: None,
             ledger_errors: Vec::new(),
+            would_recover: None,
         };
-        if let Err(why) = buffer.start_journal(text.as_bytes(), &mut report) {
-            buffer.journal_error = Some(why.clone());
-            report.journal_error = Some(why);
-        }
-        Ok((buffer, report))
+        Ok((buffer, report, text))
     }
 
     /// Recovers, logs each repair as it happens, replays, and starts the
@@ -551,8 +615,14 @@ impl Buffer {
     ///
     /// [`BufferError::ChangedOnDisk`] when the file on disk is no longer
     /// what the buffer read; [`BufferError::Io`] when the write, sync or
-    /// rename fails, in which case the file on disk is the old one.
+    /// rename fails, in which case the file on disk is the old one;
+    /// [`BufferError::DryRun`] for a buffer [`Buffer::preview`] opened.
     pub fn save(&mut self) -> Result<SaveReport, BufferError> {
+        if self.dry_run {
+            return Err(BufferError::DryRun {
+                path: self.path.clone(),
+            });
+        }
         let on_disk = match read_regular(&self.path) {
             Ok(bytes) => Some(hash_of(&bytes)),
             Err(BufferError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => None,
@@ -572,8 +642,14 @@ impl Buffer {
     /// # Errors
     ///
     /// [`BufferError::Io`] when the write, sync or rename fails; the file
-    /// on disk is then the old one.
+    /// on disk is then the old one. [`BufferError::DryRun`] for a buffer
+    /// [`Buffer::preview`] opened.
     pub fn save_over(&mut self) -> Result<SaveReport, BufferError> {
+        if self.dry_run {
+            return Err(BufferError::DryRun {
+                path: self.path.clone(),
+            });
+        }
         let text = self.doc.text().to_string();
         let dir = self
             .path

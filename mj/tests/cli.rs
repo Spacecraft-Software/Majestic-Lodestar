@@ -421,58 +421,75 @@ fn the_headless_surface_holds_requests_to_the_frozen_shape() {
     assert_eq!(replies[1]["id"], 1);
 }
 
-/// Review of #7, finding 6: `mj schema` publishes every error code the
-/// binary's source can emit — no code exists outside the closed set.
+/// Review of #7, finding 6 (and its re-review): `mj schema` publishes
+/// exactly the error codes the binary's source can emit — every emitted code
+/// is listed, and every listed code is emitted somewhere.
 #[test]
-fn schema_lists_every_emitted_error_code() {
+fn schema_lists_exactly_the_emitted_error_codes() {
     let doc = json(&mj(&["schema", "--json"], &[], ""));
-    let listed: Vec<String> = doc["data"]["error_codes"]
+    let listed: std::collections::BTreeSet<String> = doc["data"]["error_codes"]
         .as_array()
         .expect("error codes")
         .iter()
         .map(|c| c["code"].as_str().expect("code").to_owned())
         .collect();
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dirs = [root.join("src"), root.join("../crates/majestic-cli/src")];
     let mut emitted = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(&src).expect("src") {
-        let path = entry.expect("entry").path();
-        if path.file_name().is_some_and(|n| n == "surface.rs") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).expect("reads");
-        // Codes appear as `code: "x.y"`, as the first argument of an
-        // error(...) helper, or as the first item of a (code, exit, hint)
-        // tuple; each is a quoted dotted lowercase word.
-        for (i, _) in text.match_indices('"') {
-            let rest = &text[i + 1..];
-            let Some(end) = rest.find('"') else { continue };
-            let word = &rest[..end];
-            let dotted = word.contains('.')
-                && word.split('.').all(|p| {
-                    !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-                });
-            let before = text[..i].trim_end();
-            let introduced = before.ends_with("code:")
-                || before.ends_with("error(")
-                || (before.ends_with('(')
-                    && rest[end + 1..]
-                        .trim_start()
-                        .strip_prefix(',')
-                        .is_some_and(|after| after.trim_start().starts_with("ExitCode")));
-            // A file name such as `adapter_command.v1.json` never passes the
-            // `dotted` test: its parts carry digits.
-            if dotted && introduced {
-                emitted.insert(word.to_owned());
+    for dir in &dirs {
+        for entry in std::fs::read_dir(dir).expect("source dir") {
+            let path = entry.expect("entry").path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
             }
+            let mut text = std::fs::read_to_string(&path).expect("reads");
+            // The list itself is not an emission site: cut its declaration.
+            if let Some(start) = text.find("pub const ERROR_CODES") {
+                let end = start + text[start..].find("];").expect("list ends");
+                text.replace_range(start..end, "");
+            }
+            emitted.extend(codes_in(&text));
         }
     }
-    let missing: Vec<&String> = emitted.iter().filter(|c| !listed.contains(c)).collect();
+    let unlisted: Vec<&String> = emitted.difference(&listed).collect();
+    let unemitted: Vec<&String> = listed.difference(&emitted).collect();
     assert!(
-        missing.is_empty(),
-        "emitted but not in mj schema: {missing:?}"
+        unlisted.is_empty(),
+        "emitted but not in mj schema: {unlisted:?}"
     );
     assert!(
-        emitted.len() >= 10,
-        "the scan found too few codes: {emitted:?}"
+        unemitted.is_empty(),
+        "in mj schema but never emitted: {unemitted:?}"
     );
+}
+
+/// The error codes a source file introduces: a quoted dotted lowercase word
+/// after `code:`, as the first argument of an `error(` helper, or as the
+/// first item of a `(code, ExitCode…)` tuple. Each part of a code starts
+/// with a letter (`buffer.not_utf8`).
+fn codes_in(text: &str) -> Vec<String> {
+    let mut codes = Vec::new();
+    for (i, _) in text.match_indices('"') {
+        let rest = &text[i + 1..];
+        let Some(end) = rest.find('"') else { continue };
+        let word = &rest[..end];
+        let dotted = word.contains('.')
+            && word.split('.').all(|p| {
+                p.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+                    && p.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            });
+        let before = text[..i].trim_end();
+        let introduced = before.ends_with("code:")
+            || before.ends_with("error(")
+            || (before.ends_with('(')
+                && rest[end + 1..]
+                    .trim_start()
+                    .strip_prefix(',')
+                    .is_some_and(|after| after.trim_start().starts_with("ExitCode")));
+        if dotted && introduced {
+            codes.push(word.to_owned());
+        }
+    }
+    codes
 }

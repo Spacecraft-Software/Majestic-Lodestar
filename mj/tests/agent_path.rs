@@ -61,8 +61,13 @@ struct Headless {
 
 impl Headless {
     fn start(state: &str) -> Self {
+        Self::start_with(state, &[])
+    }
+
+    fn start_with(state: &str, flags: &[&str]) -> Self {
         let mut child = Command::new(MJ)
             .arg("--headless")
+            .args(flags)
             .env_clear()
             .env("MAJESTIC_STATE_DIR", state)
             .stdin(Stdio::piped())
@@ -579,4 +584,198 @@ fn ed_letters_keep_their_ed_meaning() {
         "a directory cannot be opened: exit 2"
     );
     let _ = missing_dir;
+}
+
+/// Every file under `dir` with its bytes, for "nothing changed" checks.
+fn tree(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                out.push((path.clone(), fs::read(&path).unwrap_or_default()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Re-review of #7, finding 1, across processes: a second editor of a file
+/// runs unjournaled, and its save leaves the first editor's journal — and
+/// the acknowledged edit in it — intact.
+#[test]
+fn a_second_process_never_truncates_the_first_ones_journal() {
+    let dir = Scratch::new("two-procs");
+    let path = dir.file("f.txt", "one\ntwo\n");
+    let mut a = Headless::start(&dir.state());
+    let ida = a.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let ack = a.call(
+        "edit.apply",
+        &json!({"buffer_id": ida, "ops": [{"op": "replace", "ref": format!("2:{}", tag_of("two")), "text": "TWO"}]}),
+    );
+    assert_eq!(ack["data"]["journaled"], true, "{ack}");
+    let journals = || tree(&PathBuf::from(dir.state()).join("journal"));
+    let before = journals();
+    let mut b = Headless::start(&dir.state());
+    let opened = b.call("buffer.open", &json!({"path": path}));
+    assert_eq!(opened["data"]["journaled"], false, "{opened}");
+    let idb = opened["data"]["buffer_id"].as_str().expect("id").to_owned();
+    let saved = b.call("buffer.save", &json!({"buffer_id": idb}));
+    assert_eq!(saved["data"]["ok"], true, "{saved}");
+    assert_eq!(
+        journals(),
+        before,
+        "the second editor's save left the journal alone"
+    );
+    a.kill();
+    b.kill();
+    let mut fresh = Headless::start(&dir.state());
+    let reopened = fresh.call("buffer.open", &json!({"path": path}));
+    assert_eq!(reopened["data"]["replayed"], 1, "{reopened}");
+    fresh.kill();
+}
+
+/// Re-review of #7, finding 2: under `--dry-run`, `u` previews; it never
+/// journals an undo of a previous session's acknowledged edit.
+#[test]
+fn mj_ed_dry_run_undo_journals_nothing() {
+    let dir = Scratch::new("dry-undo");
+    let path = dir.file("u.txt", "one\n");
+    let mut mj = Headless::start(&dir.state());
+    let id = mj.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let _ = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("one")), "text": "ONE"}]}),
+    );
+    mj.kill();
+    let state = PathBuf::from(dir.state());
+    let before = tree(&state);
+    let mut child = Command::new(MJ)
+        .args(["ed", "--dry-run", "--json"])
+        .arg(&path)
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", dir.state())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(b"u\nQ\n")
+        .expect("writes");
+    let out = child.wait_with_output().expect("finishes");
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    assert_eq!(lines[0]["data"]["dry_run"], true);
+    assert_eq!(
+        lines[0]["data"]["replayed"], 1,
+        "the preview shows the recovered edit"
+    );
+    assert_eq!(lines[1]["data"]["would_apply"], true, "{}", lines[1]);
+    assert_eq!(lines[1]["data"]["diff"][0]["inserted"], "one\n");
+    assert_eq!(
+        tree(&state),
+        before,
+        "a dry run changes nothing in the state directory"
+    );
+    let mut real = Headless::start(&dir.state());
+    let reopened = real.call("buffer.open", &json!({"path": path}));
+    assert_eq!(
+        reopened["data"]["replayed"], 1,
+        "the edit alone, no undo: {reopened}"
+    );
+    real.kill();
+}
+
+/// The `--dry-run` flag binds the headless surface too: every verb
+/// previews, and neither the file nor the state directory changes.
+#[test]
+fn headless_dry_run_changes_nothing() {
+    let dir = Scratch::new("dry-headless");
+    let path = dir.file("h.txt", "a\n");
+    let mut mj = Headless::start_with(&dir.state(), &["--dry-run"]);
+    let opened = mj.call("buffer.open", &json!({"path": path}));
+    assert_eq!(opened["data"]["dry_run"], true, "{opened}");
+    let id = opened["data"]["buffer_id"].as_str().expect("id").to_owned();
+    let edit = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("a")), "text": "b"}]}),
+    );
+    assert_eq!(edit["data"]["would_apply"], true, "{edit}");
+    let undo = mj.call("undo", &json!({"buffer_id": id}));
+    assert_eq!(
+        undo["data"]["would_apply"], false,
+        "nothing to undo: {undo}"
+    );
+    let save = mj.call("buffer.save", &json!({"buffer_id": id, "force": true}));
+    assert_eq!(save["data"]["would_write"], true, "{save}");
+    mj.kill();
+    assert_eq!(fs::read_to_string(&path).expect("read"), "a\n");
+    assert!(
+        tree(&PathBuf::from(dir.state())).is_empty(),
+        "no journal, lock or ledger"
+    );
+}
+
+/// A dry-run open of a file whose journal has a torn tail repairs nothing:
+/// the journal keeps its bytes, and the answer says what a real open would
+/// find.
+#[test]
+fn a_dry_run_open_repairs_nothing() {
+    let dir = Scratch::new("dry-torn");
+    let path = dir.file("t.txt", "x\n");
+    let mut mj = Headless::start(&dir.state());
+    let id = mj.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let _ = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("x")), "text": "y"}]}),
+    );
+    mj.kill();
+    let state = PathBuf::from(dir.state());
+    let journal = tree(&state.join("journal"))
+        .into_iter()
+        .map(|(p, _)| p)
+        .find(|p| p.extension().is_some_and(|e| e == "mjjournal"))
+        .expect("a journal");
+    // A torn tail: the first bytes of a record that never finished.
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .expect("journal");
+    f.write_all(&[0x52, 0x00, 0x00]).expect("tear");
+    drop(f);
+    let before = tree(&state);
+    let mut dry = Headless::start_with(&dir.state(), &["--dry-run"]);
+    let opened = dry.call("buffer.open", &json!({"path": path}));
+    dry.kill();
+    assert_eq!(
+        tree(&state),
+        before,
+        "nothing repaired, logged or locked: {opened}"
+    );
+    assert!(opened["data"].get("recovery").is_none(), "{opened}");
+    let would = opened["data"]["would_recover"]
+        .as_str()
+        .expect("would_recover");
+    assert!(matches!(would, "torn-tail" | "quarantined"), "{opened}");
 }

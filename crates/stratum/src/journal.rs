@@ -146,6 +146,15 @@ pub struct Header {
     pub path: String,
 }
 
+impl Header {
+    /// True when the journal's records were written against exactly `base`
+    /// — the only content they may be replayed onto.
+    #[must_use]
+    pub fn written_against(&self, base: &[u8]) -> bool {
+        self.base_len == base.len() as u64 && self.base_hash == *blake3::hash(base).as_bytes()
+    }
+}
+
 /// What [`Journal::recover`] found and did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recovery {
@@ -284,8 +293,9 @@ impl Journal {
         file.write_all(&encode_header(&header)).map_err(io)?;
         file.sync_data().map_err(io)?;
         drop(file);
-        // Appending goes through an O_APPEND handle, so every record lands
-        // at the end of the file whoever else holds it open.
+        // Appending goes through an O_APPEND handle, so a record always lands
+        // at the end of the file. Exclusion is the caller's: only the holder
+        // of the journal's [`lock`] may create or append to it.
         Self::reopen(path)
     }
 
@@ -379,9 +389,10 @@ impl Journal {
         recovered: &mut Recovered,
         base: &[u8],
     ) -> Result<(), JournalError> {
-        let base_matches = recovered.header.as_ref().is_some_and(|h| {
-            h.base_len == base.len() as u64 && h.base_hash == *blake3::hash(base).as_bytes()
-        });
+        let base_matches = recovered
+            .header
+            .as_ref()
+            .is_some_and(|h| h.written_against(base));
         if recovered.header.is_none() || base_matches {
             return Ok(());
         }
@@ -882,6 +893,42 @@ pub fn inspect(path: &Path) -> io::Result<Option<Inspection>> {
             Stop::Corrupt => "corrupt",
         },
     }))
+}
+
+/// Reads a journal's intact prefix without repairing, locking or moving
+/// anything — what a dry run replays in memory.
+///
+/// # Errors
+///
+/// Any I/O error other than the file being absent.
+pub fn peek(path: &Path) -> io::Result<Option<Peeked>> {
+    let mut bytes = Vec::new();
+    match File::open(path) {
+        Ok(mut f) => f.read_to_end(&mut bytes)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let scan = scan(&bytes);
+    Ok(Some(Peeked {
+        header: scan.header,
+        steps: scan.steps,
+        state: match scan.stop {
+            Stop::End => "clean",
+            Stop::Torn => "torn-tail",
+            Stop::Corrupt => "corrupt",
+        },
+    }))
+}
+
+/// A journal's intact prefix, read without repair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peeked {
+    /// The header, when it reads.
+    pub header: Option<Header>,
+    /// The steps of the intact prefix, in order.
+    pub steps: Vec<Step>,
+    /// `clean`, `torn-tail`, or `corrupt`: what recovery would find.
+    pub state: &'static str,
 }
 
 /// A read-only report on one journal file.

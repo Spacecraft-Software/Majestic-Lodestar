@@ -79,8 +79,6 @@ struct Ed {
     warned_quit: bool,
     /// The last error's explanation, for `h`.
     last_error: Option<String>,
-    /// `--dry-run`: edits are previews, nothing is journaled or written.
-    dry_run: bool,
 }
 
 impl Ed {
@@ -106,15 +104,12 @@ impl Ed {
                 "`@apply` takes a JSON array of hashline.v1 ops: {e}"
             ))
         })?;
-        let data = self.call(
-            "edit.apply",
-            &[("ops", ops), ("dry_run", Value::Bool(self.dry_run))],
-        )?;
-        let applied = data["ok"] == true;
-        if applied {
+        // Under --dry-run the session previews: `would_apply`, not `ok`.
+        let data = self.call("edit.apply", &[("ops", ops)])?;
+        if data["ok"] == true {
             self.modified = true;
         }
-        let summary = if applied {
+        let summary = if data["ok"] == true || data["would_apply"] == true {
             String::new()
         } else {
             let now = data["stale_refs"]
@@ -170,15 +165,13 @@ impl Ed {
                     json!({"last_error": explanation}),
                 ))
             }
-            // Under --dry-run a write is reported, never made.
-            "w" | "w!" if self.dry_run => Ok(Reply::Text(
-                String::new(),
-                json!({"would_write": true, "written": false}),
-            )),
             "w" | "w!" => self
                 .call("buffer.save", &[("force", Value::Bool(cmd == "w!"))])
                 .map(|data| {
-                    self.modified = false;
+                    // A dry run's `w` answers would_write: nothing was saved.
+                    if data["would_write"] != true {
+                        self.modified = false;
+                    }
                     Reply::Text(String::new(), data)
                 }),
             "q" if self.modified && !self.warned_quit => {
@@ -217,23 +210,23 @@ fn io_failure(e: &std::io::Error) -> CliError {
     }
 }
 
-/// Runs `mj ed` on `path`, reading commands from `input`. Returns whether
-/// every command succeeded.
+/// Runs `mj ed` on `path` in `session` (whose state directory and dry-run
+/// setting the caller chose), reading commands from `input`. Returns
+/// whether every command succeeded.
 ///
 /// # Errors
 ///
 /// The file cannot be opened (the error object to report), or the streams
 /// fail.
 pub fn run(
+    mut session: Session,
     path: &Path,
     machine: bool,
-    dry_run: bool,
     command_line: &str,
     input: impl BufRead,
     mut out: impl Write,
     mut err: impl Write,
 ) -> Result<bool, CliError> {
-    let mut session = Session::from_env();
     let opened = session
         .handle(
             "buffer.open",
@@ -262,7 +255,6 @@ pub fn run(
         modified: opened["replayed"].as_u64().is_some_and(|n| n > 0),
         warned_quit: false,
         last_error: None,
-        dry_run,
     };
     let mut all_ok = true;
     for line in input.lines() {
@@ -318,4 +310,66 @@ pub fn run(
         }
     }
     Ok(all_ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use majestic_core::StateDir;
+    use stratum::Rope;
+
+    use super::*;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "mj-ed-unit-{name}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos())
+            ));
+            std::fs::create_dir_all(&dir).expect("scratch dir");
+            Self(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Re-review of #7, finding 3: a dry-run preview that would apply
+    /// prints nothing in human mode — never `? rejected`.
+    #[test]
+    fn a_human_dry_run_preview_that_would_apply_is_silent() {
+        let dir = Scratch::new("preview");
+        let path = dir.0.join("p.txt");
+        std::fs::write(&path, "one\n").expect("file");
+        let tag = hashline::listing(&Rope::from("one\n"))[0]
+            .split_once("  ")
+            .map(|(r, _)| r.to_owned())
+            .expect("a ref");
+        let script =
+            format!("@apply [{{\"op\":\"replace\",\"ref\":\"{tag}\",\"text\":\"ONE\"}}]\nQ\n");
+        let session = Session::new(Some(StateDir::at(dir.0.join("state")))).dry_run(true);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ok = run(
+            session,
+            &path,
+            false,
+            "mj ed --dry-run p.txt",
+            script.as_bytes(),
+            &mut out,
+            &mut err,
+        )
+        .expect("runs");
+        assert!(ok, "stderr: {}", String::from_utf8_lossy(&err));
+        assert_eq!(String::from_utf8_lossy(&out), "");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "one\n");
+    }
 }

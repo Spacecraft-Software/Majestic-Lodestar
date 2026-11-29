@@ -213,13 +213,14 @@ fn answer(session: &mut Session, line: &str) -> (Value, bool) {
     (Value::Object(obj), command == "shutdown")
 }
 
-/// Serves requests until `shutdown` or end of input.
+/// Serves requests until `shutdown` or end of input; under `dry_run`
+/// (`--dry-run`) every verb previews and nothing on disk changes.
 ///
 /// # Errors
 ///
 /// An I/O error on stdin or stdout (a closed pipe ends the session).
-pub fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
-    let mut session = Session::from_env();
+pub fn serve(mut input: impl BufRead, mut output: impl Write, dry_run: bool) -> io::Result<()> {
+    let mut session = Session::from_env().dry_run(dry_run);
     let mut raw = Vec::new();
     loop {
         raw.clear();
