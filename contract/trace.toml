@@ -41,7 +41,10 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 ]
 "MJ-STR-0013" = ["crates/stratum/tests/document_vectors.rs::every_snapshot_vector_replays"]
 "MJ-STR-0014" = ["crates/stratum/tests/document_vectors.rs::every_anchor_vector_replays"]
-"MJ-STR-0007" = ["crates/stratum/tests/journal.rs::an_appended_record_is_in_the_file_before_any_sync"]
+"MJ-STR-0007" = [
+  "crates/stratum/tests/journal.rs::an_appended_record_is_in_the_file_before_any_sync",
+  "mj/tests/agent_path.rs::an_acknowledged_edit_survives_sigkill",
+]
 "MJ-STR-0002" = [
   "crates/stratum/tests/rope_props.rs::a_snapshot_is_a_cheap_independent_clone",
   "crates/stratum/tests/rope_props.rs::random_edits_match_a_string_model",
@@ -56,4 +59,7 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 "MJ-GER-0017" = ["mj/tests/cli.rs::the_three_version_surfaces_agree"]
 "MJ-GER-0019" = ["mj/tests/cli.rs::the_three_version_surfaces_agree", "mj/tests/cli.rs::the_identity_literals_live_only_in_ident"]
 "MJ-STR-0005" = ["crates/majestic-core/tests/buffer.rs::unsaved_edits_are_recovered_on_the_next_open"]
+"MJ-STR-0006" = ["mj/tests/agent_path.rs::an_acknowledged_edit_survives_sigkill"]
+"MJ-SCR-0001" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit"]
+"MJ-CON-0002" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit", "mj/tests/agent_path.rs::the_headless_buffer_verbs_round_trip"]
 [attested]

@@ -48,7 +48,23 @@ pub const ERROR_CODES: [(&str, &str); 6] = [
 ];
 
 /// The adapter verbs this build implements.
-pub const ADAPTER_VERBS: [&str; 4] = ["hello", "version", "capabilities", "shutdown"];
+pub const ADAPTER_VERBS: [&str; 15] = [
+    "hello",
+    "version",
+    "capabilities",
+    "shutdown",
+    "buffer.open",
+    "buffer.text",
+    "buffer.list",
+    "buffer.save",
+    "buffer.snapshot",
+    "edit.apply",
+    "hashline.apply",
+    "hashline.tag",
+    "undo",
+    "redo",
+    "recover.status",
+];
 
 struct ToolDef {
     name: &'static str,
@@ -87,6 +103,28 @@ fn tools() -> Vec<ToolDef> {
                 "additionalProperties": false
             }),
             examples: &["mj schema --json", "mj schema --format openai"],
+        },
+        ToolDef {
+            name: "mj_ed",
+            command: "ed",
+            description: "The line editor: tagged reads and hashline edit sets from stdin, one JSON line per command under --json",
+            input: json!({
+                "type": "object",
+                "properties": {"file": {"type": "string", "description": "The file to edit"}},
+                "required": ["file"],
+                "additionalProperties": false
+            }),
+            examples: &[
+                "printf 't\\n' | mj ed notes.txt",
+                "printf 't\\nw\\nq\\n' | mj ed --json notes.txt",
+            ],
+        },
+        ToolDef {
+            name: "mj_doctor",
+            command: "doctor",
+            description: "Read-only health check: every journal inspected without repair, quarantines counted, the incident ledger summarized; exit 1 when it needs attention",
+            input: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            examples: &["mj doctor --json", "mj doctor"],
         },
         ToolDef {
             name: "mj_headless",
@@ -196,7 +234,8 @@ pub fn describe(mode: &OutputMode, safe_mode: bool) -> Value {
         "capabilities": {
             "headless": ADAPTER_VERBS,
             "tui": false,
-            "ed": false,
+            "ed": true,
+            "doctor": true,
         },
         "maintainer": ident::MAINTAINER,
         "website": ident::WEBSITE,

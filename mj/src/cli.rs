@@ -52,6 +52,38 @@ fn describe_footer() -> String {
     )
 }
 
+/// The `mj ed --help` footer.
+fn ed_footer() -> String {
+    format!(
+        "COMMANDS (one per line on stdin):
+  t        the tagged listing, LINE:TAG  text
+  p        the buffer's text
+  h OPS    apply a hashline edit set (a JSON array of hashline.v1 ops)
+  u / U    undo / redo
+  w / w!   write; w! writes over a change made on disk
+  q / Q    quit; q refuses while there are unsaved changes
+
+EXAMPLES:
+  printf 't\\n' | mj ed notes.txt              the tagged listing
+  printf 't\\nw\\nq\\n' | mj ed --json notes.txt   a JSON transcript, one line per command
+
+{}",
+        ident::attribution()
+    )
+}
+
+/// The `mj doctor --help` footer.
+fn doctor_footer() -> String {
+    format!(
+        "EXAMPLES:
+  mj doctor                       journals and incidents, for a person
+  mj doctor --json                the same report as a {{metadata, data}} envelope
+
+{}",
+        ident::attribution()
+    )
+}
+
 /// The `--format` spellings the parser accepts: the CLI Standard's output
 /// formats plus the provider shapes `mj schema` takes.
 pub const FORMATS: [&str; 9] = [
@@ -148,4 +180,14 @@ pub enum Sub {
     /// The tool's own manifest: profile, output mode, capabilities.
     #[command(after_help = describe_footer(), after_long_help = describe_footer())]
     Describe,
+    /// The line editor: tagged reads and hashline edits from stdin, `--json` for a transcript.
+    #[command(after_help = ed_footer(), after_long_help = ed_footer())]
+    Ed {
+        /// The file to edit.
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+    },
+    /// Read-only health check: journals in check mode, and the incident ledger.
+    #[command(after_help = doctor_footer(), after_long_help = doctor_footer())]
+    Doctor,
 }

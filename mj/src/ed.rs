@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+// Rust guideline compliant 2026-05-18
+
+//! `mj ed FILE` — the minimal Scribe (PRD #1 §8 M0, §6.10; MJ-SCR-0001):
+//! open, tagged-line read, hashline apply, save, and a `--json`
+//! transcript. It is a client of the same session verbs the headless
+//! surface serves, so the agent path and the line editor cannot disagree.
+//!
+//! Commands, one per line on stdin:
+//!
+//! | Command | Effect |
+//! |---|---|
+//! | `t` or `,t` | the tagged listing, `LINE:TAG  text` |
+//! | `p` or `,p` | the buffer's text |
+//! | `h OPS` | apply a hashline edit set (a JSON array of `hashline.v1` ops) |
+//! | `u` / `U` | undo / redo |
+//! | `w` / `w!` | write; `w!` writes over a change made on disk |
+//! | `q` / `Q` | quit; `q` refuses while there are unsaved changes |
+//!
+//! In human mode an error prints `?` and its reason on stderr, as `ed`
+//! does; in machine mode every command answers one JSON line. As `ed` does
+//! with a script, the exit status is 1 when any command failed. A refused
+//! hashline set (stale, or rejected) is an answer, not a failure: its data
+//! carries `rejected` and the current refs to retry with.
+
+use std::io::{BufRead, Write};
+use std::path::Path;
+
+use majestic_cli::envelope::{self, CliError};
+use majestic_cli::exit::{ExitCode, FailureClass};
+use serde_json::{Map, Value, json};
+use stratum::{hashline, lines};
+
+use crate::ident;
+use crate::session::Session;
+
+fn params(pairs: &[(&str, Value)]) -> Map<String, Value> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect()
+}
+
+fn usage(message: &str) -> CliError {
+    CliError {
+        class: FailureClass::F2,
+        code: "ed.usage".to_owned(),
+        message: message.to_owned(),
+        hint: Some("printf 't\\n' | mj ed FILE".to_owned()),
+        recoverable: true,
+        exit: ExitCode::Usage,
+        capability: None,
+        resource: None,
+    }
+}
+
+/// One command's outcome: text for a person, data for an agent.
+enum Reply {
+    Text(String, Value),
+    Error(CliError),
+    Quit,
+}
+
+struct Ed {
+    session: Session,
+    buffer: String,
+    modified: bool,
+    warned_quit: bool,
+}
+
+impl Ed {
+    fn call(&mut self, verb: &str, extra: &[(&str, Value)]) -> Result<Value, CliError> {
+        let mut p = params(extra);
+        p.insert("buffer_id".into(), Value::String(self.buffer.clone()));
+        self.session
+            .handle(verb, &p)
+            .unwrap_or_else(|| Err(usage("internal: unknown verb")))
+    }
+
+    fn text(&mut self) -> Result<String, CliError> {
+        Ok(self.call("buffer.text", &[])?["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    }
+
+    fn run(&mut self, line: &str) -> Reply {
+        let (cmd, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let rest = rest.trim();
+        let result = match cmd {
+            "t" | ",t" => self.text().map(|text| {
+                let rope = stratum::Rope::from(text.as_str());
+                let listing = hashline::listing(&rope);
+                let mut out = listing.join("\n");
+                if !listing.is_empty() {
+                    out.push('\n');
+                }
+                Reply::Text(
+                    out,
+                    json!({"listing": listing, "lines": lines::count(&rope)}),
+                )
+            }),
+            "p" | ",p" => self
+                .text()
+                .map(|text| Reply::Text(text.clone(), json!({"text": text}))),
+            "h" => match serde_json::from_str::<Value>(rest) {
+                Ok(ops) => self.call("edit.apply", &[("ops", ops)]).map(|data| {
+                    let applied = data["ok"] == true;
+                    if applied {
+                        self.modified = true;
+                    }
+                    let summary = if applied {
+                        String::new()
+                    } else {
+                        format!(
+                            "? {}{}\n",
+                            data["reason"].as_str().unwrap_or("rejected"),
+                            data["stale_refs"]
+                                .as_array()
+                                .map(|r| format!(
+                                    ": now {}",
+                                    r.iter()
+                                        .filter_map(Value::as_str)
+                                        .collect::<Vec<_>>()
+                                        .join(" ")
+                                ))
+                                .unwrap_or_default()
+                        )
+                    };
+                    Reply::Text(summary, data)
+                }),
+                Err(e) => Err(usage(&format!(
+                    "`h` takes a JSON array of hashline.v1 ops: {e}"
+                ))),
+            },
+            "u" | "U" => self
+                .call(if cmd == "u" { "undo" } else { "redo" }, &[])
+                .map(|data| {
+                    if data["ok"] == true {
+                        self.modified = true;
+                    }
+                    Reply::Text(String::new(), data)
+                }),
+            "w" | "w!" => self
+                .call("buffer.save", &[("force", Value::Bool(cmd == "w!"))])
+                .map(|data| {
+                    self.modified = false;
+                    Reply::Text(String::new(), data)
+                }),
+            "q" if self.modified && !self.warned_quit => {
+                self.warned_quit = true;
+                Err(usage(
+                    "the buffer has unsaved changes; `w` to write, `Q` or `q` again to quit without",
+                ))
+            }
+            "q" | "Q" => Ok(Reply::Quit),
+            "" => Err(usage("an empty command")),
+            other => Err(usage(&format!(
+                "unknown command `{}`",
+                envelope::echo(other)
+            ))),
+        };
+        if cmd != "q" {
+            self.warned_quit = false;
+        }
+        result.unwrap_or_else(Reply::Error)
+    }
+}
+
+/// Runs `mj ed` on `path`, reading commands from `input`. Returns whether
+/// every command succeeded.
+///
+/// # Errors
+///
+/// The file cannot be opened (the error object to report), or the streams
+/// fail.
+pub fn run(
+    path: &Path,
+    machine: bool,
+    command_line: &str,
+    input: impl BufRead,
+    mut out: impl Write,
+    mut err: impl Write,
+) -> Result<bool, CliError> {
+    let mut session = Session::from_env();
+    let opened = session
+        .handle(
+            "buffer.open",
+            &params(&[("path", Value::String(path.display().to_string()))]),
+        )
+        .unwrap_or_else(|| Err(usage("internal: no buffer.open")))?;
+    let buffer = opened["buffer_id"].as_str().unwrap_or("b1").to_owned();
+    if machine {
+        let line = json!({"command": "open", "ok": true, "data": opened});
+        let _ = writeln!(out, "{line}");
+    } else if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
+        let _ = writeln!(
+            err,
+            "[OK] recovered {} unsaved step(s) from the journal",
+            opened["replayed"]
+        );
+    }
+    let mut ed = Ed {
+        session,
+        buffer,
+        modified: opened["replayed"].as_u64().is_some_and(|n| n > 0),
+        warned_quit: false,
+    };
+    let mut all_ok = true;
+    for line in input.lines() {
+        let line = line.map_err(|e| usage(&format!("reading commands: {e}")))?;
+        let line = line.trim_end_matches('\r');
+        let reply = ed.run(line.trim());
+        let done = matches!(reply, Reply::Quit);
+        match reply {
+            Reply::Text(text, data) => {
+                if machine {
+                    let _ = writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": true, "data": data})
+                    );
+                } else {
+                    let _ = write!(out, "{text}");
+                }
+            }
+            Reply::Error(e) => {
+                all_ok = false;
+                if machine {
+                    let body = e.to_json(command_line, &envelope::now(), ident::DOCS_BASE);
+                    let _ = writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": false, "error": body["error"]})
+                    );
+                } else {
+                    let _ = writeln!(err, "? {}", envelope::echo(&e.message));
+                }
+            }
+            Reply::Quit => {
+                if machine {
+                    let _ = writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": true, "data": {"quit": true}})
+                    );
+                }
+            }
+        }
+        let _ = out.flush();
+        if done {
+            break;
+        }
+    }
+    Ok(all_ok)
+}

@@ -11,10 +11,11 @@
 //! flushed before the next request is read, so a caller never waits on a
 //! buffer.
 //!
-//! This build answers the handshake group — `hello`, `version`,
-//! `capabilities`, `shutdown` — which is the M0.0 "hello-only adapter"
-//! (PRD #1 §8). Every other verb in the contract answers a structured
-//! `adapter.command.unsupported` until its milestone lands.
+//! This build answers the handshake group (`hello`, `version`,
+//! `capabilities`, `shutdown`) and the buffer group the agent editing path
+//! needs at M0 (see [`crate::session`]). Every other verb in the contract
+//! answers a structured `adapter.command.unsupported` until its milestone
+//! lands.
 
 use std::io::{self, BufRead, Write};
 use std::sync::OnceLock;
@@ -23,6 +24,7 @@ use majestic_cli::envelope::{self, CliError};
 use majestic_cli::exit::{ExitCode, FailureClass};
 use serde_json::{Map, Value, json};
 
+use crate::session::Session;
 use crate::{ident, surface};
 
 /// The `hello` declaration: identity, transport, and the §2.x Tier-0
@@ -153,7 +155,7 @@ fn shape_error(request: &Map<String, Value>) -> Option<String> {
 }
 
 /// One request line in, one response line out; `true` after `shutdown`.
-fn answer(line: &str) -> (Value, bool) {
+fn answer(session: &mut Session, line: &str) -> (Value, bool) {
     let request = match serde_json::from_str(line) {
         Ok(Value::Object(map)) => map,
         Ok(_) => {
@@ -174,6 +176,25 @@ fn answer(line: &str) -> (Value, bool) {
         .get("command")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    let empty = Map::new();
+    let params = request
+        .get("params")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    if let Some(result) = session.handle(command, params) {
+        let mut obj = Map::new();
+        if let Some(id) = id {
+            obj.insert("id".into(), id.clone());
+        }
+        match result {
+            Ok(data) => obj.insert("data".into(), data),
+            Err(e) => {
+                let body = e.to_json(command, &envelope::now(), ident::DOCS_BASE);
+                obj.insert("error".into(), body["error"].clone())
+            }
+        };
+        return (Value::Object(obj), false);
+    }
     let data = match command {
         "hello" => hello(),
         "version" => ident::version_data(),
@@ -198,6 +219,7 @@ fn answer(line: &str) -> (Value, bool) {
 ///
 /// An I/O error on stdin or stdout (a closed pipe ends the session).
 pub fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+    let mut session = Session::from_env();
     let mut raw = Vec::new();
     loop {
         raw.clear();
@@ -208,7 +230,7 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<()> 
         // it is answered, and the session goes on.
         let (response, done) = match std::str::from_utf8(&raw) {
             Ok(line) if line.trim().is_empty() => continue,
-            Ok(line) => answer(line.trim_end_matches(['\n', '\r'])),
+            Ok(line) => answer(&mut session, line.trim_end_matches(['\n', '\r'])),
             Err(_) => (
                 error_line(None, &malformed("the line is not UTF-8"), "<not UTF-8>"),
                 false,

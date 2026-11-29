@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+
+//! The M0 agent editing path as real processes: the headless buffer verbs,
+//! the kill-after-ack test (SIGKILL right after an acknowledged edit; a
+//! fresh process recovers it), `mj ed`, and `mj doctor`.
+
+#![expect(
+    clippy::expect_used,
+    reason = "test helpers fail loudly; clippy's test carve-out covers only #[test] bodies"
+)]
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
+
+use serde_json::{Value, json};
+
+const MJ: &str = env!("CARGO_BIN_EXE_mj");
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "mj-agent-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).expect("scratch");
+        Self(dir)
+    }
+
+    fn file(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.0.join(name);
+        fs::write(&path, text).expect("write");
+        path
+    }
+
+    fn state(&self) -> String {
+        self.0.join("state").display().to_string()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A live `mj --headless` with a hermetic state directory.
+struct Headless {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl Headless {
+    fn start(state: &str) -> Self {
+        let mut child = Command::new(MJ)
+            .arg("--headless")
+            .env_clear()
+            .env("MAJESTIC_STATE_DIR", state)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("mj runs");
+        let stdin = child.stdin.take().expect("stdin");
+        let stdout = BufReader::new(child.stdout.take().expect("stdout"));
+        Self {
+            child,
+            stdin,
+            stdout,
+        }
+    }
+
+    fn call(&mut self, command: &str, params: &Value) -> Value {
+        let line = json!({"command": command, "params": params}).to_string();
+        writeln!(self.stdin, "{line}").expect("request writes");
+        self.stdin.flush().expect("flushes");
+        let mut reply = String::new();
+        self.stdout.read_line(&mut reply).expect("reply reads");
+        serde_json::from_str(&reply).expect("one JSON reply")
+    }
+
+    fn kill(mut self) {
+        // SIGKILL on Unix: no destructor, no flush, no chance to clean up.
+        self.child.kill().expect("killed");
+        let _ = self.child.wait();
+    }
+}
+
+fn tag_of(text: &str) -> String {
+    blake3::hash(text.as_bytes()).to_hex()[..12].to_string()
+}
+
+/// MJ-STR-0006 / MJ-STR-0007, as processes: every edit acknowledged before
+/// a SIGKILL is recovered by the next process; nothing acknowledged is lost.
+#[test]
+fn an_acknowledged_edit_survives_sigkill() {
+    let dir = Scratch::new("kill");
+    let path = dir.file("notes.txt", "one\ntwo\n");
+    let mut mj = Headless::start(&dir.state());
+    let opened = mj.call("buffer.open", &json!({"path": path}));
+    let id = opened["data"]["buffer_id"]
+        .as_str()
+        .expect("buffer id")
+        .to_owned();
+    let mut line_two = "two".to_owned();
+    for k in 0..5 {
+        let next = format!("two-{k}");
+        let ack = mj.call(
+            "edit.apply",
+            &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("2:{}", tag_of(&line_two)), "text": next}]}),
+        );
+        assert_eq!(ack["data"]["ok"], true, "{ack}");
+        assert_eq!(ack["data"]["journaled"], true, "{ack}");
+        line_two = next;
+    }
+    mj.kill();
+    assert_eq!(
+        fs::read_to_string(&path).expect("read"),
+        "one\ntwo\n",
+        "never saved"
+    );
+
+    let mut fresh = Headless::start(&dir.state());
+    let reopened = fresh.call("buffer.open", &json!({"path": path}));
+    assert_eq!(reopened["data"]["replayed"], 5, "{reopened}");
+    let id = reopened["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let text = fresh.call("buffer.text", &json!({"buffer_id": id}));
+    assert_eq!(text["data"]["text"], "one\ntwo-4\n");
+    let status = fresh.call("recover.status", &json!({}));
+    assert_eq!(status["data"]["state"], "recovered");
+    assert_eq!(status["data"]["lost_keystrokes"], 0);
+    fresh.kill();
+}
+
+#[test]
+fn the_headless_buffer_verbs_round_trip() {
+    let dir = Scratch::new("verbs");
+    let path = dir.file("a.txt", "a\nb");
+    let mut mj = Headless::start(&dir.state());
+    let id = mj.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let tag = mj.call("hashline.tag", &json!({"buffer_id": id, "line": 2}));
+    assert_eq!(tag["data"]["ref"], format!("2:{}", tag_of("b")));
+    let dry = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "dry_run": true, "ops": [{"op": "insert_after", "ref": tag["data"]["ref"], "text": "c"}]}),
+    );
+    assert_eq!(dry["data"]["would_apply"], true);
+    assert_eq!(
+        mj.call("buffer.text", &json!({"buffer_id": id}))["data"]["text"],
+        "a\nb",
+        "a dry run changes nothing"
+    );
+    let applied = mj.call(
+        "hashline.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "insert_after", "ref": tag["data"]["ref"], "text": "c"}]}),
+    );
+    assert_eq!(applied["data"]["ok"], true);
+    let stale = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "delete", "ref": format!("2:{}", tag_of("x"))}]}),
+    );
+    assert_eq!(stale["data"]["rejected"], true);
+    assert_eq!(stale["data"]["reason"], "stale");
+    let undo = mj.call("undo", &json!({"buffer_id": id}));
+    assert_eq!(undo["data"]["ok"], true);
+    let redo = mj.call("redo", &json!({"buffer_id": id}));
+    assert_eq!(redo["data"]["snapshot"]["generation"], 3);
+    let saved = mj.call("buffer.save", &json!({"buffer_id": id}));
+    assert_eq!(saved["data"]["ok"], true);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "a\nb\nc");
+    let unknown = mj.call("buffer.text", &json!({"buffer_id": "nope"}));
+    assert_eq!(unknown["error"]["code"], "buffer.unknown");
+    let scratch = mj.call("buffer.open", &json!({"content": "x\n"}));
+    assert_eq!(scratch["data"]["journaled"], false);
+    let _ = mj.call("shutdown", &json!({}));
+}
+
+fn ed(path: &Path, state: &str, script: &str, json_mode: bool) -> Output {
+    let mut args = vec!["ed"];
+    if json_mode {
+        args.push("--json");
+    }
+    let p = path.display().to_string();
+    args.push(&p);
+    let mut child = Command::new(MJ)
+        .args(&args)
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", state)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("mj ed runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(script.as_bytes())
+        .expect("script writes");
+    child.wait_with_output().expect("finishes")
+}
+
+/// MJ-SCR-0001 / MJ-CON-0002: the minimal Scribe — open, tagged read,
+/// hashline apply, save, and a JSON transcript — over the headless verbs.
+#[test]
+fn mj_ed_round_trips_a_tagged_edit() {
+    let dir = Scratch::new("ed");
+    let path = dir.file("e.txt", "alpha\nbeta\n");
+    let script = format!(
+        "t\nh [{{\"op\":\"replace\",\"ref\":\"2:{}\",\"text\":\"BETA\"}}]\nw\nq\n",
+        tag_of("beta")
+    );
+    let out = ed(&path, &dir.state(), &script, true);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    assert_eq!(lines[0]["command"], "open");
+    assert_eq!(
+        lines[1]["data"]["listing"][1],
+        format!("2:{}  beta", tag_of("beta"))
+    );
+    assert_eq!(lines[2]["data"]["ok"], true);
+    assert_eq!(lines[3]["data"]["ok"], true);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "alpha\nBETA\n");
+}
+
+#[test]
+fn mj_ed_refuses_to_quit_with_unsaved_changes_once() {
+    let dir = Scratch::new("ed-quit");
+    let path = dir.file("f.txt", "x\n");
+    let script = format!(
+        "h [{{\"op\":\"replace\",\"ref\":\"1:{}\",\"text\":\"y\"}}]\nq\nq\n",
+        tag_of("x")
+    );
+    let out = ed(&path, &dir.state(), &script, false);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "the refused q is a failed command"
+    );
+    // A piped stdout is machine mode by the cascade: the refusal is a
+    // transcript line, and the second q quits.
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    assert_eq!(lines[2]["ok"], false);
+    assert_eq!(lines[2]["error"]["code"], "ed.usage");
+    assert_eq!(lines[3]["data"]["quit"], true);
+    assert_eq!(
+        fs::read_to_string(&path).expect("read"),
+        "x\n",
+        "nothing written"
+    );
+}
+
+fn doctor(state: &str) -> (Option<i32>, Value) {
+    let out = Command::new(MJ)
+        .args(["doctor", "--json"])
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", state)
+        .output()
+        .expect("doctor runs");
+    (
+        out.status.code(),
+        serde_json::from_slice(&out.stdout).expect("one envelope"),
+    )
+}
+
+/// `mj doctor`: ok on a clean state directory; attention once a journal is
+/// set aside, and it never repairs what it inspects.
+#[test]
+fn mj_doctor_reports_and_never_repairs() {
+    let dir = Scratch::new("doctor");
+    let path = dir.file("g.txt", "one\n");
+    let (code, report) = doctor(&dir.state());
+    assert_eq!(
+        (code, report["data"]["verdict"].as_str()),
+        (Some(0), Some("ok"))
+    );
+
+    let mut mj = Headless::start(&dir.state());
+    let id = mj.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let _ = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("one")), "text": "uno"}]}),
+    );
+    mj.kill();
+    let (code, report) = doctor(&dir.state());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["data"]["journals"][0]["steps"], 1);
+
+    // The file changes on disk under the unsaved journal: the next open
+    // sets the journal aside, and the doctor says so.
+    fs::write(&path, "changed elsewhere\n").expect("write");
+    let mut mj = Headless::start(&dir.state());
+    let _ = mj.call("buffer.open", &json!({"path": path}));
+    mj.kill();
+    let (code, report) = doctor(&dir.state());
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(report["data"]["verdict"], "attention");
+    assert_eq!(report["data"]["quarantined_journals"], 1);
+    assert_eq!(report["data"]["ledger"]["counts"]["quarantine"], 1);
+}

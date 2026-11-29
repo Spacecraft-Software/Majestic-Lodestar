@@ -20,11 +20,15 @@ name = "mj"
 path = "src/main.rs"
 
 [dependencies]
+blake3.workspace = true
 clap.workspace = true
 majestic-cli.workspace = true
+majestic-core.workspace = true
 serde_json.workspace = true
+stratum.workspace = true
 
 [dev-dependencies]
+blake3.workspace = true
 datum.workspace = true
 serde_json.workspace = true
 

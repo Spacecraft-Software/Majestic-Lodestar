@@ -4,9 +4,18 @@
 
 //! `mj` — Majestic, Concept C1 (*Lodestar*).
 
+#![expect(
+    clippy::result_large_err,
+    reason = "CliError carries the whole error object; failures are cold paths, and boxing it would complicate every construction site for no measured gain"
+)]
+
 mod cli;
+mod doctor;
+mod ed;
 mod headless;
 mod ident;
+mod ops;
+mod session;
 mod surface;
 
 use std::ffi::OsString;
@@ -205,6 +214,38 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
             let metadata = Metadata::new(&ident::IDENTITY, command, mode).with_safe_mode(cli.safe);
             let data = surface::describe(mode, cli.safe);
             emit(mode, cli, metadata, data.clone(), || human_describe(&data))
+        }
+        Some(Sub::Ed { file }) => {
+            let stdin = io::stdin();
+            match ed::run(
+                file,
+                mode.is_machine(),
+                command,
+                stdin.lock(),
+                io::stdout().lock(),
+                io::stderr().lock(),
+            ) {
+                Ok(true) => ProcessExit::SUCCESS,
+                Ok(false) => ProcessExit::from(ExitCode::Failure.code()),
+                Err(error) => fail(&error, mode.is_machine(), command),
+            }
+        }
+        Some(Sub::Doctor) => {
+            let state = majestic_core::StateDir::from_env(|k| std::env::var(k).ok())
+                .unwrap_or_else(|| {
+                    majestic_core::StateDir::at(std::env::temp_dir().join("majestic-state"))
+                });
+            let report = doctor::report(&state);
+            let healthy = report["verdict"] == "ok";
+            let metadata = Metadata::new(&ident::IDENTITY, command, mode);
+            let exit = emit(mode, cli, metadata, report.clone(), || {
+                doctor::human(&report)
+            });
+            if healthy || exit != ProcessExit::SUCCESS {
+                exit
+            } else {
+                ProcessExit::from(ExitCode::Failure.code())
+            }
         }
         None => {
             let error = CliError {

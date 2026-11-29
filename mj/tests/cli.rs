@@ -254,7 +254,7 @@ fn the_headless_handshake_satisfies_the_contract() {
         r#"{"id":1,"command":"hello"}"#,
         r#"{"id":"two","command":"version","params":{}}"#,
         r#"{"command":"capabilities"}"#,
-        r#"{"id":4,"command":"buffer.open","params":{"path":"/nonexistent"}}"#,
+        r#"{"id":4,"command":"search.find","params":{"pattern":"x"}}"#,
         r#"{"command":"shutdown"}"#,
     ];
     for line in requests {
@@ -383,7 +383,7 @@ fn the_headless_surface_holds_requests_to_the_frozen_shape() {
 {"command":"hello","bogus":1}
 {"id":1.5,"command":"hello"}
 {"command":"not.a.verb"}
-{"command":"buffer.open","params":{}}
+{"command":"search.find","params":{}}
 "#,
     );
     let mut child = Command::new(MJ)
