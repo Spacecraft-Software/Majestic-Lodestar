@@ -62,7 +62,13 @@ run() {
 # Standard §6.5: no CRLF or mixed line endings in the index.
 # shellcheck disable=SC2329
 crlf() {
-    if git ls-files --eol | grep -E 'i/(crlf|mixed)'; then
+    # A git that cannot list the index fails the row: an empty listing
+    # would otherwise pass it.
+    if ! eol=$(git ls-files --eol); then
+        echo "[ERROR] crlf: git cannot list the index; line endings are unchecked" >&2
+        return 1
+    fi
+    if printf '%s\n' "$eol" | grep -E 'i/(crlf|mixed)'; then
         return 1
     fi
     return 0
