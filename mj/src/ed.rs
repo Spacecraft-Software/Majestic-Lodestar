@@ -23,13 +23,17 @@
 //! `ed`/`ex` lineage gives a command means that command here, `ex`'s (Vim's)
 //! where the two differ: `,p`, `u`, `redo`, `h`, `w`, `w!`, `q`, `Q`. A
 //! command the lineage lacks is Majestic's own, spelled `@` and a lowercase
-//! name of two or more letters: `ex`'s execute-buffer command takes exactly
-//! one character (`@a`), so the two never parse alike. The `@` set is
-//! closed — `@tags` and `@apply` at M0. Everything else is refused with
-//! `ed.command.unknown`, never redefined, so the full M1 vocabulary
-//! (MJ-SCR-0002/0003) can land without re-meaning anything here. Addresses
-//! arrive with it; until then `p` alone and an empty line (`ed`'s `.p` and
-//! `.+1p`) are refused too.
+//! name of two or more letters. `ex`'s execute-buffer command is documented
+//! with one buffer character (`@a`); Vim reads `:@tags` as `:@t` and ignores
+//! the rest, a leniency Scribe does not mirror (PRD #1 v1.75.1), so `@`
+//! and a word is always Majestic's. The `@` set is closed — `@tags` and
+//! `@apply` at M0. Everything else is refused with `ed.command.unknown`,
+//! never redefined, so the full M1 vocabulary (MJ-SCR-0002/0003) can land
+//! without re-meaning anything here. Addresses arrive with it; until then
+//! `p` alone and an empty line (`ed`'s `.p` and `.+1p`) are refused too.
+//! Only `@apply` takes text after it: anything after another command is
+//! refused, never ignored, since `ed`'s `w FILE` writes to `FILE` and
+//! running it as a bare `w` would re-mean it.
 //!
 //! In human mode an error prints `?` and its reason on stderr; in machine
 //! mode every command answers one JSON line. Exit status (MJ-SCR-0021): 0
@@ -142,7 +146,30 @@ impl Ed {
     fn run(&mut self, line: &str) -> Reply {
         let (cmd, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let rest = rest.trim();
-        let result = match cmd {
+        // Text after a command that takes none is refused, never ignored:
+        // `ed`'s `w FILE` writes to FILE, and running it as a bare `w`
+        // would re-mean it (PRD #1 §6.10; MJ-SCR-0026/0027).
+        let bare = rest.is_empty() || cmd == "@apply";
+        let result = if bare {
+            self.dispatch(cmd, rest)
+        } else {
+            Err(unknown(&format!(
+                "unknown command `{}`: only `@apply` takes text after it in this build",
+                envelope::echo(line)
+            )))
+        };
+        if let Err(e) = &result {
+            self.last_error = Some(e.message.clone());
+        }
+        // Any command but a bare `q` clears `q`'s one-time warning.
+        if cmd != "q" || !bare {
+            self.warned_quit = false;
+        }
+        result.unwrap_or_else(Reply::Error)
+    }
+
+    fn dispatch(&mut self, cmd: &str, rest: &str) -> Result<Reply, CliError> {
+        match cmd {
             "@tags" => self.text().map(|text| {
                 let rope = stratum::Rope::from(text.as_str());
                 let listing = hashline::listing(&rope);
@@ -202,14 +229,7 @@ impl Ed {
                 "unknown command `{}`",
                 envelope::echo(other)
             ))),
-        };
-        if let Err(e) = &result {
-            self.last_error = Some(e.message.clone());
         }
-        if cmd != "q" {
-            self.warned_quit = false;
-        }
-        result.unwrap_or_else(Reply::Error)
     }
 }
 
