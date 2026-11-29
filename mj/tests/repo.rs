@@ -27,9 +27,23 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
+/// True when the checkout is a git work tree (a source copy without `.git`,
+/// such as a Nix build's, is not).
+fn in_git() -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .current_dir(root())
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
 /// MJ-PLT-0016: the Standard §5.2 posture files are present — the root
 /// `LICENSE` a regular file and `LICENSES/<id>.txt` a symlink back to it
-/// (§4.3) — and `reuse lint` runs both in the local gate and in CI.
+/// (§4.3) — and `reuse lint` gates, both in CI (the requirement's declared
+/// verification) and in the local gate. Where `reuse` is installed and the
+/// tree is a git checkout (so `.gitignore` keeps build output out of the
+/// scan), this test also runs it, so a file without both SPDX tags fails
+/// here too.
 #[test]
 fn the_posture_files_are_present_and_reuse_lint_gates() {
     assert!(
@@ -57,6 +71,22 @@ fn the_posture_files_are_present_and_reuse_lint_gates() {
         read(".github/workflows/ci.yml").contains("fsfe/reuse-action"),
         "CI runs reuse lint"
     );
+    if !in_git() {
+        return;
+    }
+    let Ok(out) = Command::new("reuse")
+        .args(["--root", "."])
+        .arg("lint")
+        .current_dir(root())
+        .output()
+    else {
+        return; // not installed here; CI's reuse job is the gate
+    };
+    assert!(
+        out.status.success(),
+        "reuse lint fails:\n{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
 }
 
 /// MJ-PLT-0045: `.gitattributes` normalizes text to LF, `.editorconfig` is
@@ -77,22 +107,55 @@ fn line_endings_are_lf_and_ci_fails_on_crlf() {
         read(".github/workflows/ci.yml").contains("git ls-files --eol"),
         "CI checks line endings"
     );
-    // In a checkout, the index itself must hold no CRLF text; a source
-    // tarball without git has nothing to ask.
-    let Ok(out) = Command::new("git")
-        .args(["ls-files", "--eol"])
-        .current_dir(root())
-        .output()
-    else {
-        return;
+    // In a checkout the index itself is asked; a source copy without git
+    // (a Nix build, a tarball) has its working tree scanned instead, so the
+    // check never passes for want of git.
+    let crlf: Vec<String> = if in_git() {
+        let out = Command::new("git")
+            .args(["ls-files", "--eol"])
+            .current_dir(root())
+            .output()
+            .expect("git lists the index");
+        assert!(out.status.success(), "git ls-files --eol failed");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|l| l.contains("i/crlf") || l.contains("i/mixed"))
+            .map(str::to_owned)
+            .collect()
+    } else {
+        crlf_in_tree(&root())
     };
-    if !out.status.success() {
-        return;
+    assert!(crlf.is_empty(), "CRLF text: {crlf:?}");
+}
+
+/// Every UTF-8 text file under `dir` holding a CRLF, build output and VCS
+/// metadata aside.
+fn crlf_in_tree(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if [".git", "target", ".direnv"].iter().any(|n| name == *n) {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                stack.push(path);
+            } else if kind.is_file()
+                && fs::read(&path).is_ok_and(|b| {
+                    std::str::from_utf8(&b).is_ok() && b.windows(2).any(|w| w == b"\r\n")
+                })
+            {
+                found.push(path.display().to_string());
+            }
+        }
     }
-    let crlf: Vec<String> = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|l| l.contains("i/crlf") || l.contains("i/mixed"))
-        .map(str::to_owned)
-        .collect();
-    assert!(crlf.is_empty(), "CRLF in the index: {crlf:?}");
+    found
 }

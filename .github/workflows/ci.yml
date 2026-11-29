@@ -37,7 +37,10 @@ jobs:
       - name: datum is test-only (deny.toml excludes it from the shipping graph)
         run: "! cargo tree --workspace --locked -e normal -i datum --prefix none | sort -u | grep -v '^datum '"
       - name: CRLF (Standard §6.5)
-        run: "! git ls-files --eol | grep -E 'i/(crlf|mixed)'"
+        # A git that cannot list the index fails the step, never passes it.
+        run: |
+          eol=$(git ls-files --eol)
+          ! printf '%s\n' "$eol" | grep -E 'i/(crlf|mixed)'
 
   msrv:
     runs-on: ubuntu-latest

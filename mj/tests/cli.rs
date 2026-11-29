@@ -40,6 +40,29 @@ fn mj(args: &[&str], env: &[(&str, &str)], stdin: &str) -> Output {
     child.wait_with_output().expect("mj finishes")
 }
 
+/// A scratch directory removed when dropped, on a failed assertion too.
+struct Scratch(std::path::PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "mj-cli-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        Self(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn json(out: &Output) -> Value {
     serde_json::from_slice(&out.stdout).expect("stdout is one JSON document")
 }
@@ -494,8 +517,10 @@ fn codes_in(text: &str) -> Vec<String> {
     codes
 }
 
-/// MJ-RES-0001: the binary's failure taxonomy is exactly `failure_class.v1`
-/// — F0 through F7, no more, no fewer — and a `CliError` carries one class.
+/// The vocabulary half of MJ-RES-0001: the binary's failure taxonomy is
+/// exactly `failure_class.v1` — F0 through F7, no more, no fewer. Not yet
+/// traced: the degraded-mode notices (`journal_error`, `ledger_errors`,
+/// `mj doctor`'s per-journal `error`) are bare strings with no class.
 #[test]
 fn the_failure_classes_are_exactly_the_frozen_taxonomy() {
     let corpus = datum::Corpus::vendored().expect("corpus");
@@ -512,23 +537,20 @@ fn the_failure_classes_are_exactly_the_frozen_taxonomy() {
     assert_eq!(ours, frozen);
 }
 
-/// MJ-RES-0010: every error the binary reports — on the command line, on
-/// the headless surface and in an `mj ed` transcript — carries the one
-/// uniform `error_envelope.v1` shape.
+/// The envelope path of MJ-RES-0010: the errors sampled here — command-line
+/// refusals, headless errors and `mj ed` transcript errors — carry the one
+/// `error_envelope.v1` shape, which also pins each one's class to the frozen
+/// F0–F7 enum. Not yet traced: the degraded-mode notices (`journal_error`,
+/// `ledger_errors`, `mj doctor`'s per-journal `error`) bypass the envelope,
+/// and a hashline refusal is an answer (`rejected`), not an error.
 #[test]
 fn every_error_surface_answers_the_frozen_envelope() {
     let corpus = datum::Corpus::vendored().expect("corpus");
     let envelope = corpus
         .validator("error_envelope.v1")
         .expect("envelope schema");
-    let scratch = std::env::temp_dir().join(format!(
-        "mj-cli-envelope-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
-    ));
-    std::fs::create_dir_all(&scratch).expect("scratch");
+    let scratch = Scratch::new("envelope");
+    let scratch = &scratch.0;
     let state = scratch.join("state").display().to_string();
     let dir = scratch.display().to_string();
     let mut errors = Vec::new();
@@ -572,7 +594,6 @@ fn every_error_surface_answers_the_frozen_envelope() {
             errors.push((line.to_owned(), reply["error"].clone()));
         }
     }
-    let _ = std::fs::remove_dir_all(&scratch);
     assert!(errors.len() >= 9, "{errors:?}");
     for (source, error) in &errors {
         assert!(error.is_object(), "{source}: no error object");

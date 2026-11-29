@@ -62,11 +62,6 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 "MJ-STR-0006" = ["mj/tests/agent_path.rs::an_acknowledged_edit_survives_sigkill"]
 "MJ-SCR-0001" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit"]
 "MJ-CON-0002" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit", "mj/tests/agent_path.rs::the_headless_buffer_verbs_round_trip"]
-"MJ-RES-0001" = ["mj/tests/cli.rs::the_failure_classes_are_exactly_the_frozen_taxonomy"]
-"MJ-RES-0010" = [
-  "mj/tests/cli.rs::every_error_surface_answers_the_frozen_envelope",
-  "mj/tests/cli.rs::the_headless_handshake_satisfies_the_contract",
-]
 "MJ-PLT-0016" = ["mj/tests/repo.rs::the_posture_files_are_present_and_reuse_lint_gates"]
 "MJ-PLT-0045" = ["mj/tests/repo.rs::line_endings_are_lf_and_ci_fails_on_crlf"]
 
