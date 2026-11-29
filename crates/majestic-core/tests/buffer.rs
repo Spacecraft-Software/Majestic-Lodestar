@@ -434,3 +434,43 @@ fn a_preview_replays_in_memory_and_never_writes() {
     assert_eq!(fs::read_to_string(&path).expect("read"), "a\n");
     assert_eq!(fs::read(&journal).expect("journal"), before);
 }
+
+/// An editor that opened locked out and saves after the lock holder died
+/// takes the lock — and moves the dead editor's journal aside, logged,
+/// rather than truncating acknowledged steps it never saw.
+#[test]
+fn a_late_lock_sets_the_previous_holders_journal_aside() {
+    let dir = Scratch::new("late-lock");
+    let path = dir.file("l.txt", "a\n");
+    let state = dir.state();
+    let mut first = open(&path, &state);
+    let (mut second, report) = Buffer::open(&path, &state).expect("opens");
+    assert!(report.journal_error.is_some(), "locked out");
+    assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+    let evidence = fs::read(first.journal_path()).expect("journal");
+    drop(first); // dies with an acknowledged, unsaved step
+    let _ = second.edit(insert(0, "2")).expect("edit");
+    let saved = second.save().expect("saves");
+    assert!(saved.ledger_error.is_none(), "{saved:?}");
+    assert!(
+        second.journal_error().is_none(),
+        "the save took the free lock"
+    );
+    let moved: Vec<_> = fs::read_dir(state.journal_dir())
+        .expect("journal dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().contains(".quarantined-"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(fs::read(&moved[0]).expect("evidence"), evidence);
+    let events = majestic_core::Ledger::in_state_dir(state.root())
+        .read()
+        .expect("ledger");
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "quarantine" && e["detail"]["reason"] == "inherited-journal"),
+        "{events:?}"
+    );
+}

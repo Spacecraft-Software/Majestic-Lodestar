@@ -418,11 +418,15 @@ impl Session {
             buffer.save()
         }
         .map_err(|e| buffer_error(&e, Some(&id)))?;
-        Ok(json!({
+        let mut out = json!({
             "ok": true,
             "directory_synced": report.directory_synced,
             "ownership_kept": report.ownership_kept,
-        }))
+        });
+        if let Some(why) = report.ledger_error {
+            out["ledger_error"] = Value::String(why);
+        }
+        Ok(out)
     }
 }
 

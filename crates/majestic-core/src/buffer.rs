@@ -120,7 +120,7 @@ pub struct OpenReport {
 }
 
 /// What a save did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveReport {
     /// The directory entry was synced. When false the content is on disk,
     /// but a power loss could still revert the rename.
@@ -128,6 +128,9 @@ pub struct SaveReport {
     /// The original owner and group could be restored (always true when
     /// the file is new or already the process's).
     pub ownership_kept: bool,
+    /// An incident the save caused that the ledger could not record, with
+    /// why: the event happened, and the caller must report it.
+    pub ledger_error: Option<String>,
 }
 
 /// The acknowledgement of a mutation.
@@ -710,16 +713,44 @@ impl Buffer {
         // opened locked out (another editor of this file holds it) takes
         // the lock now if it has come free, and otherwise stays unjournaled
         // rather than truncating a journal someone else is appending to.
+        let mut report = SaveReport {
+            directory_synced,
+            ownership_kept,
+            ledger_error: None,
+        };
         if self.journal_lock.is_none() {
             match journal::lock(&self.journal_path) {
                 Ok(lock) => self.journal_lock = Some(lock),
                 Err(e) => {
                     self.journal = None;
                     self.journal_error = Some(e.to_string());
-                    return Ok(SaveReport {
-                        directory_synced,
-                        ownership_kept,
-                    });
+                    return Ok(report);
+                }
+            }
+            // The journal now at the path was the last holder's, and that
+            // editor may have died with acknowledged steps this buffer never
+            // saw: it is evidence, moved aside and logged, never truncated.
+            if fs::symlink_metadata(&self.journal_path).is_ok() {
+                match journal::set_aside(&self.journal_path) {
+                    Ok(moved_to) => {
+                        report.ledger_error = self
+                            .ledger
+                            .record(
+                                IncidentKind::Quarantine,
+                                Some(&self.path),
+                                &json!({
+                                    "reason": "inherited-journal",
+                                    "moved_to": moved_to.display().to_string(),
+                                }),
+                            )
+                            .err()
+                            .map(|e| format!("a quarantine incident could not be recorded: {e}"));
+                    }
+                    Err(e) => {
+                        self.journal = None;
+                        self.journal_error = Some(e.to_string());
+                        return Ok(report);
+                    }
                 }
             }
         }
@@ -737,10 +768,7 @@ impl Buffer {
                 self.journal_error = Some(e.to_string());
             }
         }
-        Ok(SaveReport {
-            directory_synced,
-            ownership_kept,
-        })
+        Ok(report)
     }
 }
 
