@@ -60,7 +60,7 @@ Majestic's additions start with @):
   @tags        the tagged listing, LINE:TAG  text
   ,p           the buffer's text
   @apply OPS   apply a hashline edit set (a JSON array of hashline.v1 ops)
-  u / @redo    undo / redo
+  u / redo     undo / redo
   h            explain the last error
   w / w!       write; w! writes over a change made on disk
   q / Q        quit; q refuses once while there are unsaved changes

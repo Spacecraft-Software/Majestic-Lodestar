@@ -14,19 +14,22 @@
 //! | `@tags` | the tagged listing, `LINE:TAG  text` |
 //! | `,p` | the buffer's text |
 //! | `@apply OPS` | apply a hashline edit set (a JSON array of `hashline.v1` ops) |
-//! | `u` / `@redo` | undo / redo |
+//! | `u` / `redo` | undo / redo (Vim's `:undo` and `:redo`) |
 //! | `h` | explain the last error |
 //! | `w` / `w!` | write; `w!` writes over a change made on disk |
 //! | `q` / `Q` | quit; `q` refuses once while there are unsaved changes |
 //!
-//! **No command takes a letter `ed` or `ex` already gives a different
-//! meaning.** Where `ed` has the command, it means what it means in `ed`
-//! (`,p`, `u`, `h`, `w`, `q`, `Q`; `w!` is `ex`'s). Majestic's own
-//! additions carry an `@` prefix, a character neither `ed` nor Scribe's
-//! planned `ed`/`ex` vocabulary uses, so the full M1 command set
+//! **Command naming (PRD #1 §6.10; MJ-SCR-0026..0028).** A spelling the
+//! `ed`/`ex` lineage gives a command means that command here, `ex`'s (Vim's)
+//! where the two differ: `,p`, `u`, `redo`, `h`, `w`, `w!`, `q`, `Q`. A
+//! command the lineage lacks is Majestic's own, spelled `@` and a lowercase
+//! name of two or more letters: `ex`'s execute-buffer command takes exactly
+//! one character (`@a`), so the two never parse alike. The `@` set is
+//! closed — `@tags` and `@apply` at M0. Everything else is refused with
+//! `ed.command.unknown`, never redefined, so the full M1 vocabulary
 //! (MJ-SCR-0002/0003) can land without re-meaning anything here. Addresses
-//! arrive with it; until then `p` alone (the current line, in `ed`) is
-//! refused rather than redefined.
+//! arrive with it; until then `p` alone and an empty line (`ed`'s `.p` and
+//! `.+1p`) are refused too.
 //!
 //! In human mode an error prints `?` and its reason on stderr; in machine
 //! mode every command answers one JSON line. Exit status (MJ-SCR-0021): 0
@@ -52,10 +55,12 @@ fn params(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .collect()
 }
 
-fn usage(message: &str) -> CliError {
+/// A refused command: `code` is one of the closed editor-level set
+/// (PRD #1 §6.10) or a surface code the command passes through.
+fn refusal(code: &str, message: &str) -> CliError {
     CliError {
         class: FailureClass::F2,
-        code: "ed.usage".to_owned(),
+        code: code.to_owned(),
         message: message.to_owned(),
         hint: Some("mj ed --help".to_owned()),
         recoverable: true,
@@ -63,6 +68,11 @@ fn usage(message: &str) -> CliError {
         capability: None,
         resource: None,
     }
+}
+
+/// A spelling this build runs no command for (PRD #1 §6.10).
+fn unknown(message: &str) -> CliError {
+    refusal("ed.command.unknown", message)
 }
 
 /// One command's outcome: text for a person, data for an agent.
@@ -85,9 +95,12 @@ impl Ed {
     fn call(&mut self, verb: &str, extra: &[(&str, Value)]) -> Result<Value, CliError> {
         let mut p = params(extra);
         p.insert("buffer_id".into(), Value::String(self.buffer.clone()));
-        self.session
-            .handle(verb, &p)
-            .unwrap_or_else(|| Err(usage("internal: unknown verb")))
+        self.session.handle(verb, &p).unwrap_or_else(|| {
+            Err(refusal(
+                "adapter.command.unsupported",
+                &format!("internal: no session verb `{verb}`"),
+            ))
+        })
     }
 
     fn text(&mut self) -> Result<String, CliError> {
@@ -100,9 +113,10 @@ impl Ed {
     /// `@apply OPS`: one hashline set; a refusal is an answer, not an error.
     fn apply(&mut self, rest: &str) -> Result<Reply, CliError> {
         let ops = serde_json::from_str::<Value>(rest).map_err(|e| {
-            usage(&format!(
-                "`@apply` takes a JSON array of hashline.v1 ops: {e}"
-            ))
+            refusal(
+                "hashline.ref.malformed",
+                &format!("`@apply` takes a JSON array of hashline.v1 ops: {e}"),
+            )
         })?;
         // Under --dry-run the session previews: `would_apply`, not `ok`.
         let data = self.call("edit.apply", &[("ops", ops)])?;
@@ -143,11 +157,12 @@ impl Ed {
             ",p" => self
                 .text()
                 .map(|text| Reply::Text(text.clone(), json!({"text": text}))),
-            "p" => Err(usage(
+            // `ed`'s `.p` and `.+1p`: no current line until addresses land.
+            "p" | "" => Err(unknown(
                 "addressed commands arrive with Scribe at M1; `,p` prints the whole buffer",
             )),
             "@apply" => self.apply(rest),
-            "u" | "@redo" => self
+            "u" | "redo" => self
                 .call(if cmd == "u" { "undo" } else { "redo" }, &[])
                 .map(|data| {
                     if data["ok"] == true {
@@ -176,13 +191,13 @@ impl Ed {
                 }),
             "q" if self.modified && !self.warned_quit => {
                 self.warned_quit = true;
-                Err(usage(
+                Err(refusal(
+                    "ed.buffer.unsaved",
                     "the buffer has unsaved changes; `w` to write, `Q` or `q` again to quit without",
                 ))
             }
             "q" | "Q" => Ok(Reply::Quit),
-            "" => Err(usage("an empty command")),
-            other => Err(usage(&format!(
+            other => Err(unknown(&format!(
                 "unknown command `{}`",
                 envelope::echo(other)
             ))),
@@ -237,11 +252,12 @@ impl Warnings {
     }
 }
 
-fn io_failure(e: &std::io::Error) -> CliError {
+/// A stream failed: `what` says which, as "the transcript could not be written".
+fn io_failure(what: &str, e: &std::io::Error) -> CliError {
     CliError {
         class: FailureClass::F3,
         code: "mj.io".to_owned(),
-        message: format!("the transcript could not be written: {e}"),
+        message: format!("{what}: {e}"),
         hint: Some("mj doctor".to_owned()),
         recoverable: true,
         exit: ExitCode::Failure,
@@ -272,7 +288,12 @@ pub fn run(
             "buffer.open",
             &params(&[("path", Value::String(path.display().to_string()))]),
         )
-        .unwrap_or_else(|| Err(usage("internal: no buffer.open")))
+        .unwrap_or_else(|| {
+            Err(refusal(
+                "adapter.command.unsupported",
+                "internal: no session verb `buffer.open`",
+            ))
+        })
         .map_err(|mut e| {
             // MJ-SCR-0021: a startup failure exits 2, whatever the cause.
             e.exit = ExitCode::Usage;
@@ -282,7 +303,8 @@ pub fn run(
     let mut warnings = Warnings::default();
     if machine {
         let line = json!({"command": "open", "ok": true, "data": opened});
-        writeln!(out, "{line}").map_err(|e| io_failure(&e))?;
+        writeln!(out, "{line}")
+            .map_err(|e| io_failure("the transcript could not be written", &e))?;
     } else {
         if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
             let _ = writeln!(
@@ -302,7 +324,7 @@ pub fn run(
     };
     let mut all_ok = true;
     for line in input.lines() {
-        let line = line.map_err(|e| usage(&format!("reading commands: {e}")))?;
+        let line = line.map_err(|e| io_failure("the commands could not be read", &e))?;
         let line = line.trim_end_matches('\r');
         let reply = ed.run(line.trim());
         let done = matches!(reply, Reply::Quit);
@@ -349,7 +371,7 @@ pub fn run(
         };
         written
             .and_then(|()| out.flush())
-            .map_err(|e| io_failure(&e))?;
+            .map_err(|e| io_failure("the transcript could not be written", &e))?;
         if done {
             break;
         }

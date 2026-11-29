@@ -271,7 +271,7 @@ fn mj_ed_refuses_to_quit_with_unsaved_changes_once() {
         .map(|l| serde_json::from_str(l).expect("transcript line"))
         .collect();
     assert_eq!(lines[2]["ok"], false);
-    assert_eq!(lines[2]["error"]["code"], "ed.usage");
+    assert_eq!(lines[2]["error"]["code"], "ed.buffer.unsaved");
     assert_eq!(lines[3]["data"]["quit"], true);
     assert_eq!(
         fs::read_to_string(&path).expect("read"),
@@ -556,25 +556,52 @@ fn mj_ed_reports_a_failed_transcript() {
 /// commands carry `@`; a file that cannot be opened exits 2 (MJ-SCR-0021).
 #[test]
 fn ed_letters_keep_their_ed_meaning() {
+    // PRD #1 §6.10 command naming (MJ-SCR-0026..0028): an ed letter is never
+    // redefined, a lineage command not shipped yet is refused, and the only
+    // Majestic commands are the closed `@` set.
     let dir = Scratch::new("ed-letters");
     let path = dir.file("l.txt", "x\n");
-    let out = ed(&path, &dir.state(), "t\nh\np\n,p\n@tags\nQ\n", true);
+    let script = "t\nh\np\n\n,p\n@tags\n@redo\n@a\n@nosuch\nQ\n";
+    let out = ed(&path, &dir.state(), script, true);
     let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(|l| serde_json::from_str(l).expect("transcript line"))
         .collect();
-    assert_eq!(lines[1]["ok"], false, "t is not a Majestic command");
+    let refused = |i: usize, why: &str| {
+        assert_eq!(lines[i]["ok"], false, "{why}");
+        assert_eq!(lines[i]["error"]["code"], "ed.command.unknown", "{why}");
+    };
+    refused(1, "t is ed's copy, not a Majestic command");
     assert_eq!(
         lines[2]["data"]["last_error"], "unknown command `t`",
         "h explains it"
     );
-    assert_eq!(lines[3]["ok"], false, "p alone waits for addresses");
-    assert_eq!(lines[4]["data"]["text"], "x\n");
+    refused(3, "p alone (ed's .p) waits for addresses");
+    refused(4, "an empty line (ed's .+1p) waits for addresses");
+    assert_eq!(lines[5]["data"]["text"], "x\n");
     assert_eq!(
-        lines[5]["data"]["listing"][0],
+        lines[6]["data"]["listing"][0],
         format!("1:{}  x", tag_of("x"))
     );
+    refused(7, "redo is Vim's spelling; @redo is outside the closed set");
+    refused(8, "@a is ex's execute-buffer, not shipped at M0");
+    refused(9, "an @ name outside the closed set");
     assert_eq!(out.status.code(), Some(1));
+
+    // `redo` is Vim's `:redo`: it puts back what `u` took.
+    let script = format!(
+        "@apply [{{\"op\":\"replace\",\"ref\":\"1:{}\",\"text\":\"y\"}}]\nu\n,p\nredo\n,p\nQ\n",
+        tag_of("x")
+    );
+    let out = ed(&path, &dir.state(), &script, true);
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    assert_eq!(lines[3]["data"]["text"], "x\n", "u undid the replace");
+    assert_eq!(lines[4]["ok"], true, "redo is a command");
+    assert_eq!(lines[5]["data"]["text"], "y\n", "redo put it back");
+    assert_eq!(out.status.code(), Some(0));
 
     let missing_dir = dir.0.join("no-such-dir").join("f.txt");
     let fifo_like = ed(&dir.0, &dir.state(), "Q\n", true);
