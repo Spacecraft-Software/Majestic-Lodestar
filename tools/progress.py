@@ -121,7 +121,7 @@ def main(argv: list[str]) -> int:
     mvp_done = sum(1 for r in mvp if r["id"] in done_ids)
     print(row("MVP", mvp_done, len(mvp), MVP[1]))
     all_done = sum(1 for r in scoped if r["id"] in done_ids)
-    print(row("PRD", all_done, len(scoped), f"PRD #1 v1.74.0, {all_done}/{len(scoped)} reqs"))
+    print(row("PRD", all_done, len(scoped), f"PRD #1 v1.75.0, {all_done}/{len(scoped)} reqs"))
     return 0
 
 

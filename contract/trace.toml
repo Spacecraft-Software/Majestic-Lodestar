@@ -61,6 +61,17 @@ operator = "Delivered by the Operator repository (mjsh, PLAN-C1 D-1); mj reaches
 "MJ-STR-0005" = ["crates/majestic-core/tests/buffer.rs::unsaved_edits_are_recovered_on_the_next_open"]
 "MJ-STR-0006" = ["mj/tests/agent_path.rs::an_acknowledged_edit_survives_sigkill"]
 "MJ-SCR-0001" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit"]
+"MJ-SCR-0026" = [
+  "mj/tests/agent_path.rs::ed_letters_keep_their_ed_meaning",
+  "mj/tests/agent_path.rs::mj_ed_refuses_to_quit_with_unsaved_changes_once",
+]
+# Refused spellings answer ed.command.unknown; a form mj ed runs answers its
+# own code (the refused q is ed.buffer.unsaved).
+"MJ-SCR-0027" = [
+  "mj/tests/agent_path.rs::ed_letters_keep_their_ed_meaning",
+  "mj/tests/agent_path.rs::mj_ed_refuses_to_quit_with_unsaved_changes_once",
+]
+"MJ-SCR-0028" = ["mj/tests/agent_path.rs::ed_letters_keep_their_ed_meaning"]
 "MJ-CON-0002" = ["mj/tests/agent_path.rs::mj_ed_round_trips_a_tagged_edit", "mj/tests/agent_path.rs::the_headless_buffer_verbs_round_trip"]
 "MJ-PLT-0016" = ["mj/tests/repo.rs::the_posture_files_are_present_and_reuse_lint_gates"]
 "MJ-PLT-0045" = ["mj/tests/repo.rs::line_endings_are_lf_and_ci_fails_on_crlf"]

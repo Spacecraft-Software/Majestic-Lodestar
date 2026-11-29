@@ -491,7 +491,7 @@ fn schema_lists_exactly_the_emitted_error_codes() {
 }
 
 /// The error codes a source file introduces: a quoted dotted lowercase word
-/// after `code:`, as the first argument of an `error(` helper, or as the
+/// after `code:`, as the first argument of an `error(` or `refusal(` helper, or as the
 /// first item of a `(code, ExitCode…)` tuple. Each part of a code starts
 /// with a letter (`buffer.not_utf8`).
 fn codes_in(text: &str) -> Vec<String> {
@@ -509,6 +509,7 @@ fn codes_in(text: &str) -> Vec<String> {
         let before = text[..i].trim_end();
         let introduced = before.ends_with("code:")
             || before.ends_with("error(")
+            || before.ends_with("refusal(")
             || (before.ends_with('(')
                 && rest[end + 1..]
                     .trim_start()

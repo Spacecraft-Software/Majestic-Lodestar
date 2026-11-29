@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 **An agent-native, security-hardened terminal, editor and governed coding
 agent.** This repository is the from-scratch pure-Rust implementation of the
-Majestic Product Contract (PRD #1, v1.74.0) — bake-off **Concept C1,
+Majestic Product Contract (PRD #1, v1.75.0) — bake-off **Concept C1,
 *Lodestar*** — and builds the binary **`mj`**.
 
 Its shell is **Operator** (`mjsh`), developed in its own repository and

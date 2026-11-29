@@ -21,7 +21,7 @@ pub const PROVIDERS: [&str; 5] = ["json", "anthropic", "openai", "gemini", "mcp"
 
 /// Every error code `mj` emits — the closed set `schema` publishes. A test
 /// fails if the binary's source names a code this list does not.
-pub const ERROR_CODES: [(&str, &str); 22] = [
+pub const ERROR_CODES: [(&str, &str); 23] = [
     (
         "mj.io",
         "an I/O error ended a session or a transcript (stdin or stdout failed)",
@@ -78,8 +78,12 @@ pub const ERROR_CODES: [(&str, &str); 22] = [
         "an op that is not a hashline.v1 op (unknown op, member, ref or span syntax)",
     ),
     (
-        "ed.usage",
-        "an mj ed command it does not accept, or a refused q with unsaved changes",
+        "ed.command.unknown",
+        "an mj ed spelling this build runs no command for (PRD #1 §6.10); never a redefined ed letter",
+    ),
+    (
+        "ed.buffer.unsaved",
+        "mj ed's q refused once while the buffer has unsaved changes",
     ),
     (
         "journal.locked",
