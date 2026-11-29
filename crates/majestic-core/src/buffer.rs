@@ -128,9 +128,10 @@ pub struct SaveReport {
     /// The original owner and group could be restored (always true when
     /// the file is new or already the process's).
     pub ownership_kept: bool,
-    /// An incident the save caused that the ledger could not record, with
-    /// why: the event happened, and the caller must report it.
-    pub ledger_error: Option<String>,
+    /// Every incident the save caused that the ledger could not record,
+    /// with why: each event happened, and the caller must report it (the
+    /// same contract, and spelling, as [`OpenReport::ledger_errors`]).
+    pub ledger_errors: Vec<String>,
 }
 
 /// The acknowledgement of a mutation.
@@ -713,7 +714,7 @@ impl Buffer {
         let mut report = SaveReport {
             directory_synced,
             ownership_kept,
-            ledger_error: None,
+            ledger_errors: Vec::new(),
         };
         self.restart_journal(&text, &mut report);
         Ok(report)
@@ -741,20 +742,26 @@ impl Buffer {
             if fs::symlink_metadata(&self.journal_path).is_ok() {
                 match journal::set_aside(&self.journal_path) {
                     Ok(moved_to) => {
-                        report.ledger_error = self
-                            .ledger
-                            .record(
-                                IncidentKind::Quarantine,
-                                Some(&self.path),
-                                &json!({
-                                    "reason": "inherited-journal",
-                                    "moved_to": moved_to.display().to_string(),
-                                }),
-                            )
-                            .err()
-                            .map(|e| format!("a quarantine incident could not be recorded: {e}"));
+                        if let Err(e) = self.ledger.record(
+                            IncidentKind::Quarantine,
+                            Some(&self.path),
+                            &json!({
+                                "reason": "inherited-journal",
+                                "moved_to": moved_to.display().to_string(),
+                            }),
+                        ) {
+                            report.ledger_errors.push(format!(
+                                "a quarantine incident could not be recorded in {}: {e}",
+                                self.ledger.path().display()
+                            ));
+                        }
                     }
                     Err(e) => {
+                        // Give the lock back: holding it would let the next
+                        // save skip this block and truncate the evidence.
+                        // Unlocked, the next save finds the journal again and
+                        // retries the move before anything is created.
+                        self.journal_lock = None;
                         self.journal = None;
                         self.journal_error = Some(e.to_string());
                         return;

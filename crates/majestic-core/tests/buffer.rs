@@ -451,7 +451,7 @@ fn a_late_lock_sets_the_previous_holders_journal_aside() {
     drop(first); // dies with an acknowledged, unsaved step
     let _ = second.edit(insert(0, "2")).expect("edit");
     let saved = second.save().expect("saves");
-    assert!(saved.ledger_error.is_none(), "{saved:?}");
+    assert!(saved.ledger_errors.is_empty(), "{saved:?}");
     assert!(
         second.journal_error().is_none(),
         "the save took the free lock"
@@ -510,4 +510,51 @@ fn a_preview_predicts_a_corrupt_stale_journal_as_quarantined() {
     );
     assert_eq!(preview.would_recover, Some("quarantined"), "{preview:?}");
     assert_eq!(preview.replayed, real.replayed);
+}
+
+/// Re-review of #7: when the inherited journal cannot be moved aside, the
+/// buffer gives the lock back, so a later save retries the move rather
+/// than truncating the evidence.
+#[cfg(unix)]
+#[test]
+fn a_failed_set_aside_never_arms_a_truncating_save() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = Scratch::new("aside-fails");
+    let path = dir.file("s.txt", "a\n");
+    let state = dir.state();
+    let mut first = open(&path, &state);
+    let (mut second, _) = Buffer::open(&path, &state).expect("opens");
+    assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+    let journal = first.journal_path().to_owned();
+    let evidence = fs::read(&journal).expect("journal");
+    drop(first);
+    let journal_dir = state.journal_dir();
+    let mode = |m: u32| fs::set_permissions(&journal_dir, fs::Permissions::from_mode(m));
+    mode(0o500).expect("read-only journal dir");
+    // A privileged runner (root) ignores the mode; the scenario cannot be
+    // built there, so the test has nothing to show.
+    let probe = journal_dir.join("probe");
+    if fs::write(&probe, b"").is_ok() {
+        let _ = fs::remove_file(&probe);
+        mode(0o700).expect("restore");
+        return;
+    }
+    let _ = second.save().expect("the file still saves");
+    assert!(
+        second.journal_error().is_some(),
+        "unjournaled while the move fails"
+    );
+    assert_eq!(fs::read(&journal).expect("journal"), evidence, "untouched");
+    mode(0o700).expect("restore");
+    let _ = second.edit(insert(0, "2")).expect("edit");
+    let _ = second.save().expect("saves");
+    let moved: Vec<_> = fs::read_dir(&journal_dir)
+        .expect("journal dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().contains(".quarantined-"))
+        .collect();
+    assert_eq!(moved.len(), 1, "the retry moved it aside: {moved:?}");
+    assert_eq!(fs::read(&moved[0]).expect("evidence"), evidence);
+    assert!(second.journal_error().is_none(), "journaled again");
 }

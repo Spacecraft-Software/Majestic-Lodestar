@@ -423,8 +423,8 @@ impl Session {
             "directory_synced": report.directory_synced,
             "ownership_kept": report.ownership_kept,
         });
-        if let Some(why) = report.ledger_error {
-            out["ledger_error"] = Value::String(why);
+        if !report.ledger_errors.is_empty() {
+            out["ledger_errors"] = json!(report.ledger_errors);
         }
         Ok(out)
     }

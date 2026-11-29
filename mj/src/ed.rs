@@ -197,6 +197,20 @@ impl Ed {
     }
 }
 
+/// Human mode: every incident the ledger could not record is said on
+/// stderr — the event happened, and the user must hear of it (machine mode
+/// carries the same `ledger_errors` in the data).
+fn warn_unrecorded(data: &Value, err: &mut impl Write) {
+    for why in data["ledger_errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let _ = writeln!(err, "[WARN] {}", envelope::echo(why));
+    }
+}
+
 fn io_failure(e: &std::io::Error) -> CliError {
     CliError {
         class: FailureClass::F3,
@@ -242,12 +256,15 @@ pub fn run(
     if machine {
         let line = json!({"command": "open", "ok": true, "data": opened});
         writeln!(out, "{line}").map_err(|e| io_failure(&e))?;
-    } else if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
-        let _ = writeln!(
-            err,
-            "[OK] recovered {} unsaved step(s) from the journal",
-            opened["replayed"]
-        );
+    } else {
+        if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
+            let _ = writeln!(
+                err,
+                "[OK] recovered {} unsaved step(s) from the journal",
+                opened["replayed"]
+            );
+        }
+        warn_unrecorded(&opened, &mut err);
     }
     let mut ed = Ed {
         session,
@@ -273,6 +290,7 @@ pub fn run(
                         json!({"command": line, "ok": true, "data": data})
                     )
                 } else {
+                    warn_unrecorded(&data, &mut err);
                     write!(out, "{text}")
                 }
             }
@@ -341,6 +359,20 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn unrecorded_incidents_are_said_on_stderr() {
+        let mut err = Vec::new();
+        warn_unrecorded(
+            &serde_json::json!({"ledger_errors": ["a quarantine incident could not be recorded"]}),
+            &mut err,
+        );
+        warn_unrecorded(&serde_json::json!({"ok": true}), &mut err);
+        assert_eq!(
+            String::from_utf8_lossy(&err),
+            "[WARN] a quarantine incident could not be recorded\n"
+        );
     }
 
     /// Re-review of #7, finding 3: a dry-run preview that would apply
