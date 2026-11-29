@@ -15,9 +15,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 
-use majestic_core::{Ledger, StateDir};
+use majestic_core::{Fault, Ledger, StateDir};
 use serde_json::{Value, json};
 use stratum::journal;
+
+use crate::session::fault_envelope;
 
 /// The doctor's report.
 #[must_use]
@@ -61,7 +63,11 @@ pub fn report(state: &StateDir) -> Value {
                 Ok(None) => continue,
                 Err(e) => {
                     unhealthy += 1;
-                    json!({"journal": name, "state": "unreadable", "error": e.to_string()})
+                    let fault = Fault {
+                        code: "journal.io",
+                        message: format!("{name} could not be read: {e}"),
+                    };
+                    json!({"journal": name, "state": "unreadable", "error": fault_envelope(&fault)})
                 }
             };
             journals.push(entry);
@@ -92,7 +98,11 @@ pub fn report(state: &StateDir) -> Value {
         "recent": recent,
     });
     if let Some(e) = ledger_error {
-        ledger_obj["error"] = Value::String(e);
+        let fault = Fault {
+            code: "ledger.unreadable",
+            message: e,
+        };
+        ledger_obj["error"] = fault_envelope(&fault);
     }
     json!({
         "verdict": verdict,

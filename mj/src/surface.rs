@@ -21,7 +21,7 @@ pub const PROVIDERS: [&str; 5] = ["json", "anthropic", "openai", "gemini", "mcp"
 
 /// Every error code `mj` emits — the closed set `schema` publishes. A test
 /// fails if the binary's source names a code this list does not.
-pub const ERROR_CODES: [(&str, &str); 17] = [
+pub const ERROR_CODES: [(&str, &str); 22] = [
     (
         "mj.io",
         "an I/O error ended a session or a transcript (stdin or stdout failed)",
@@ -80,6 +80,26 @@ pub const ERROR_CODES: [(&str, &str); 17] = [
     (
         "ed.usage",
         "an mj ed command it does not accept, or a refused q with unsaved changes",
+    ),
+    (
+        "journal.locked",
+        "another editor holds this file's journal; the buffer runs unjournaled (a degraded-mode notice)",
+    ),
+    (
+        "journal.io",
+        "the journal could not be read or written; the buffer runs unjournaled (a degraded-mode notice)",
+    ),
+    (
+        "journal.sync_failed",
+        "a background journal fsync failed and is retried; acknowledged edits are at risk until it succeeds",
+    ),
+    (
+        "ledger.unwritable",
+        "an incident could not be recorded in the ledger; the event still happened (a degraded-mode notice)",
+    ),
+    (
+        "ledger.unreadable",
+        "mj doctor could not read the incident ledger",
     ),
 ];
 

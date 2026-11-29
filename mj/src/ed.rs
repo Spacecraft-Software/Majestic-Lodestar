@@ -197,17 +197,43 @@ impl Ed {
     }
 }
 
-/// Human mode: every incident the ledger could not record is said on
-/// stderr — the event happened, and the user must hear of it (machine mode
-/// carries the same `ledger_errors` in the data).
-fn warn_unrecorded(data: &Value, err: &mut impl Write) {
-    for why in data["ledger_errors"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        let _ = writeln!(err, "[WARN] {}", envelope::echo(why));
+/// Human mode: says on stderr each fault the editor degraded around — the
+/// user must hear of it (machine mode carries the same `error_envelope.v1`
+/// objects in the data). Every incident the ledger could not record is said
+/// once, as it happens. Why the buffer runs unjournaled is sticky — every
+/// acknowledgement carries it — so it is said when it starts or changes,
+/// not after every command, and forgotten once an acknowledgement shows the
+/// journal back.
+#[derive(Default)]
+struct Warnings {
+    /// The journal fault last said, as `code message`.
+    journal: Option<String>,
+}
+
+impl Warnings {
+    fn say(&mut self, data: &Value, err: &mut impl Write) {
+        for fault in data["ledger_errors"].as_array().into_iter().flatten() {
+            if let Some(message) = fault["message"].as_str() {
+                let _ = writeln!(err, "[WARN] {message}");
+            }
+        }
+        match data.get("journal_error") {
+            Some(fault) => {
+                let key = format!("{} {}", fault["code"], fault["message"]);
+                if self.journal.as_ref() != Some(&key) {
+                    if let Some(message) = fault["message"].as_str() {
+                        let _ = writeln!(err, "[WARN] {message}");
+                    }
+                    self.journal = Some(key);
+                }
+            }
+            // A journaled acknowledgement, or a save that restarted the
+            // journal cleanly: the fault is over, and a new one is news.
+            None if data["journaled"] == true || data.get("directory_synced").is_some() => {
+                self.journal = None;
+            }
+            None => {}
+        }
     }
 }
 
@@ -253,6 +279,7 @@ pub fn run(
             e
         })?;
     let buffer = opened["buffer_id"].as_str().unwrap_or("b1").to_owned();
+    let mut warnings = Warnings::default();
     if machine {
         let line = json!({"command": "open", "ok": true, "data": opened});
         writeln!(out, "{line}").map_err(|e| io_failure(&e))?;
@@ -264,7 +291,7 @@ pub fn run(
                 opened["replayed"]
             );
         }
-        warn_unrecorded(&opened, &mut err);
+        warnings.say(&opened, &mut err);
     }
     let mut ed = Ed {
         session,
@@ -290,7 +317,7 @@ pub fn run(
                         json!({"command": line, "ok": true, "data": data})
                     )
                 } else {
-                    warn_unrecorded(&data, &mut err);
+                    warnings.say(&data, &mut err);
                     write!(out, "{text}")
                 }
             }
@@ -363,15 +390,39 @@ mod tests {
 
     #[test]
     fn unrecorded_incidents_are_said_on_stderr() {
+        let locked = serde_json::json!({"class": "F3", "code": "journal.locked", "message": "the journal is in use", "recoverable": true});
+        let mut warnings = Warnings::default();
         let mut err = Vec::new();
-        warn_unrecorded(
-            &serde_json::json!({"ledger_errors": ["a quarantine incident could not be recorded"]}),
+        warnings.say(
+            &serde_json::json!({
+                "ledger_errors": [{"class": "F3", "code": "ledger.unwritable", "message": "a quarantine incident could not be recorded", "recoverable": true}],
+                "journal_error": locked,
+            }),
             &mut err,
         );
-        warn_unrecorded(&serde_json::json!({"ok": true}), &mut err);
+        // Re-review of #9: the sticky journal fault on every later ack is
+        // not said again...
+        warnings.say(
+            &serde_json::json!({"ok": true, "journaled": false, "journal_error": locked}),
+            &mut err,
+        );
+        warnings.say(&serde_json::json!({"text": "x"}), &mut err);
+        warnings.say(
+            &serde_json::json!({"ok": true, "journaled": false, "journal_error": locked}),
+            &mut err,
+        );
+        // ...until a journaled ack ends it, after which it is news again.
+        warnings.say(
+            &serde_json::json!({"ok": true, "journaled": true}),
+            &mut err,
+        );
+        warnings.say(
+            &serde_json::json!({"ok": true, "journaled": false, "journal_error": locked}),
+            &mut err,
+        );
         assert_eq!(
             String::from_utf8_lossy(&err),
-            "[WARN] a quarantine incident could not be recorded\n"
+            "[WARN] a quarantine incident could not be recorded\n[WARN] the journal is in use\n[WARN] the journal is in use\n"
         );
     }
 

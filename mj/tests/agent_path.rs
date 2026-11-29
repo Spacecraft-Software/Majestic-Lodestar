@@ -779,3 +779,109 @@ fn a_dry_run_open_repairs_nothing() {
         .expect("would_recover");
     assert!(matches!(would, "torn-tail" | "quarantined"), "{opened}");
 }
+
+/// MJ-RES-0010 and MJ-RES-0001, the degraded-mode half: every fault the
+/// editor degrades around — another editor holding the journal, an incident
+/// the ledger cannot record, a journal or a ledger `mj doctor` cannot read —
+/// answers the `error_envelope.v1` shape, which pins exactly one F0–F7
+/// class on each.
+#[test]
+fn degraded_mode_notices_answer_the_frozen_envelope() {
+    let corpus = datum::Corpus::vendored().expect("corpus");
+    let envelope = corpus
+        .validator("error_envelope.v1")
+        .expect("envelope schema");
+    let dir = Scratch::new("notices");
+    let path = dir.file("n.txt", "one\n");
+    let state = PathBuf::from(dir.state());
+    let mut notices = Vec::new();
+
+    // journal.locked: a second editor of the same file.
+    let mut a = Headless::start(&dir.state());
+    let id = a.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let _ = a.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("one")), "text": "ONE"}]}),
+    );
+    let mut b = Headless::start(&dir.state());
+    let opened = b.call("buffer.open", &json!({"path": path}));
+    assert_eq!(opened["data"]["journaled"], false, "{opened}");
+    notices.push(("journal.locked", opened["data"]["journal_error"].clone()));
+    b.kill();
+    a.kill();
+
+    // ledger.unwritable: the recovery on reopen cannot be recorded.
+    fs::create_dir_all(state.join("incidents.jsonl")).expect("block the ledger");
+    let mut c = Headless::start(&dir.state());
+    let reopened = c.call("buffer.open", &json!({"path": path}));
+    assert_eq!(reopened["data"]["replayed"], 1, "{reopened}");
+    let unrecorded = reopened["data"]["ledger_errors"]
+        .as_array()
+        .expect("ledger_errors");
+    assert!(!unrecorded.is_empty(), "{reopened}");
+    notices.extend(unrecorded.iter().map(|n| ("ledger.unwritable", n.clone())));
+    c.kill();
+
+    // journal.io mid-session: the journal cannot be re-created after a save,
+    // and the save — and every acknowledgement after it — says so.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mid = dir.file("m.txt", "m\n");
+        let mut d = Headless::start(&dir.state());
+        let opened = d.call("buffer.open", &json!({"path": mid}));
+        assert_eq!(opened["data"]["journaled"], true, "{opened}");
+        let id = opened["data"]["buffer_id"].as_str().expect("id").to_owned();
+        let journal = tree(&state.join("journal"))
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|p| {
+                p.to_string_lossy().contains("m.txt") || {
+                    fs::read(p).is_ok_and(|b| String::from_utf8_lossy(&b).contains("m.txt"))
+                }
+            })
+            .expect("m.txt's journal");
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o400)).expect("read-only");
+        // A privileged runner ignores the mode: nothing to show there.
+        if fs::OpenOptions::new().write(true).open(&journal).is_err() {
+            let saved = d.call("buffer.save", &json!({"buffer_id": id}));
+            assert_eq!(saved["data"]["ok"], true, "{saved}");
+            notices.push(("journal.io", saved["data"]["journal_error"].clone()));
+            let ack = d.call(
+                "edit.apply",
+                &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("m")), "text": "M"}]}),
+            );
+            assert_eq!(ack["data"]["journaled"], false, "{ack}");
+            notices.push(("journal.io", ack["data"]["journal_error"].clone()));
+        }
+        d.kill();
+        let _ = fs::set_permissions(&journal, fs::Permissions::from_mode(0o600));
+    }
+
+    // journal.io and ledger.unreadable, from mj doctor.
+    fs::create_dir_all(state.join("journal").join("broken.mjjournal"))
+        .expect("a journal that is a directory");
+    let (_, report) = doctor(&dir.state());
+    let broken = report["data"]["journals"]
+        .as_array()
+        .expect("journals")
+        .iter()
+        .find(|j| j["journal"] == "broken.mjjournal")
+        .expect("the broken journal is listed")
+        .clone();
+    notices.push(("journal.io", broken["error"].clone()));
+    notices.push((
+        "ledger.unreadable",
+        report["data"]["ledger"]["error"].clone(),
+    ));
+
+    for (code, notice) in &notices {
+        assert_eq!(notice["code"], *code, "{notice}");
+        if let Err(why) = envelope.check(notice) {
+            panic!("{notice} breaks error_envelope.v1: {why:?}");
+        }
+    }
+}
