@@ -322,9 +322,10 @@ impl Session {
             },
         };
         Ok(match result {
-            Ok((snapshot, journaled)) => {
-                json!({"ok": true, "snapshot": snapshot_json(&snapshot), "journaled": journaled})
-            }
+            Ok((snapshot, journaled)) => with_journal_note(
+                json!({"ok": true, "snapshot": snapshot_json(&snapshot), "journaled": journaled}),
+                slot,
+            ),
             Err(HashlineResult::Refused(outcome)) => refusal(&outcome),
             Err(HashlineResult::Applied(..)) => json!({"rejected": true, "reason": "internal"}),
         })
@@ -388,9 +389,10 @@ impl Session {
             }
         };
         Ok(match moved {
-            Some((snapshot, journaled)) => {
-                json!({"ok": true, "snapshot": snapshot_json(&snapshot), "journaled": journaled})
-            }
+            Some((snapshot, journaled)) => with_journal_note(
+                json!({"ok": true, "snapshot": snapshot_json(&snapshot), "journaled": journaled}),
+                slot,
+            ),
             None => json!({"ok": false, "snapshot": snapshot_json(&slot.snapshot())}),
         })
     }
@@ -427,8 +429,22 @@ impl Session {
         if !report.ledger_errors.is_empty() {
             out["ledger_errors"] = report.ledger_errors.iter().map(fault_envelope).collect();
         }
-        Ok(out)
+        // A save restarts the journal; if that failed, say so here.
+        Ok(with_journal_note(out, slot))
     }
+}
+
+/// Adds the journal fault a file buffer runs under right now — an append or
+/// a background fsync that failed, a journal another editor holds, a
+/// restart after a save that failed — to an acknowledgement, so no edit or
+/// save is acknowledged without its durability caveat (MJ-RES-0010).
+fn with_journal_note(mut out: Value, slot: &Slot) -> Value {
+    if let Slot::File(buffer) = slot
+        && let Some(fault) = buffer.journal_error()
+    {
+        out["journal_error"] = fault_envelope(&fault);
+    }
+    out
 }
 
 /// A fault the editor degraded around, in the `error_envelope.v1` shape

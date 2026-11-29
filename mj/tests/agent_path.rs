@@ -825,6 +825,42 @@ fn degraded_mode_notices_answer_the_frozen_envelope() {
     notices.extend(unrecorded.iter().map(|n| ("ledger.unwritable", n.clone())));
     c.kill();
 
+    // journal.io mid-session: the journal cannot be re-created after a save,
+    // and the save — and every acknowledgement after it — says so.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mid = dir.file("m.txt", "m\n");
+        let mut d = Headless::start(&dir.state());
+        let opened = d.call("buffer.open", &json!({"path": mid}));
+        assert_eq!(opened["data"]["journaled"], true, "{opened}");
+        let id = opened["data"]["buffer_id"].as_str().expect("id").to_owned();
+        let journal = tree(&state.join("journal"))
+            .into_iter()
+            .map(|(p, _)| p)
+            .find(|p| {
+                p.to_string_lossy().contains("m.txt") || {
+                    fs::read(p).is_ok_and(|b| String::from_utf8_lossy(&b).contains("m.txt"))
+                }
+            })
+            .expect("m.txt's journal");
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o400)).expect("read-only");
+        // A privileged runner ignores the mode: nothing to show there.
+        if fs::OpenOptions::new().write(true).open(&journal).is_err() {
+            let saved = d.call("buffer.save", &json!({"buffer_id": id}));
+            assert_eq!(saved["data"]["ok"], true, "{saved}");
+            notices.push(("journal.io", saved["data"]["journal_error"].clone()));
+            let ack = d.call(
+                "edit.apply",
+                &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("m")), "text": "M"}]}),
+            );
+            assert_eq!(ack["data"]["journaled"], false, "{ack}");
+            notices.push(("journal.io", ack["data"]["journal_error"].clone()));
+        }
+        d.kill();
+        let _ = fs::set_permissions(&journal, fs::Permissions::from_mode(0o600));
+    }
+
     // journal.io and ledger.unreadable, from mj doctor.
     fs::create_dir_all(state.join("journal").join("broken.mjjournal"))
         .expect("a journal that is a directory");
