@@ -512,6 +512,19 @@ fn a_preview_predicts_a_corrupt_stale_journal_as_quarantined() {
     assert_eq!(preview.replayed, real.replayed);
 }
 
+/// Restores a directory's mode when dropped — on a failed assertion too,
+/// so the scratch directory stays removable.
+#[cfg(unix)]
+struct ReadOnly<'a>(&'a Path);
+
+#[cfg(unix)]
+impl Drop for ReadOnly<'_> {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o700));
+    }
+}
+
 /// Re-review of #7: when the inherited journal cannot be moved aside, the
 /// buffer gives the lock back, so a later save retries the move rather
 /// than truncating the evidence.
@@ -529,14 +542,14 @@ fn a_failed_set_aside_never_arms_a_truncating_save() {
     let evidence = fs::read(&journal).expect("journal");
     drop(first);
     let journal_dir = state.journal_dir();
-    let mode = |m: u32| fs::set_permissions(&journal_dir, fs::Permissions::from_mode(m));
-    mode(0o500).expect("read-only journal dir");
+    fs::set_permissions(&journal_dir, fs::Permissions::from_mode(0o500))
+        .expect("read-only journal dir");
+    let read_only = ReadOnly(&journal_dir);
     // A privileged runner (root) ignores the mode; the scenario cannot be
     // built there, so the test has nothing to show.
     let probe = journal_dir.join("probe");
     if fs::write(&probe, b"").is_ok() {
         let _ = fs::remove_file(&probe);
-        mode(0o700).expect("restore");
         return;
     }
     let _ = second.save().expect("the file still saves");
@@ -545,7 +558,7 @@ fn a_failed_set_aside_never_arms_a_truncating_save() {
         "unjournaled while the move fails"
     );
     assert_eq!(fs::read(&journal).expect("journal"), evidence, "untouched");
-    mode(0o700).expect("restore");
+    drop(read_only);
     let _ = second.edit(insert(0, "2")).expect("edit");
     let _ = second.save().expect("saves");
     let moved: Vec<_> = fs::read_dir(&journal_dir)
