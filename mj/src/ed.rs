@@ -64,7 +64,8 @@ fn refusal(code: &str, message: &str) -> CliError {
         message: message.to_owned(),
         hint: Some("mj ed --help".to_owned()),
         recoverable: true,
-        exit: ExitCode::Usage,
+        // MJ-SCR-0021: a command error exits 1; 2 is for startup only.
+        exit: ExitCode::Failure,
         capability: None,
         resource: None,
     }

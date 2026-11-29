@@ -560,7 +560,8 @@ fn ed_letters_keep_their_ed_meaning() {
     // redefined, a lineage command not shipped yet is refused, and the only
     // Majestic commands are the closed `@` set.
     let dir = Scratch::new("ed-letters");
-    let path = dir.file("l.txt", "x\n");
+    // Two lines, so `,p` (the whole buffer) differs from ed's `.p`.
+    let path = dir.file("l.txt", "x\nz\n");
     let script = "t\nh\np\n\n,p\n@tags\n@redo\n@a\n@nosuch\nQ\n";
     let out = ed(&path, &dir.state(), script, true);
     let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
@@ -578,7 +579,8 @@ fn ed_letters_keep_their_ed_meaning() {
     );
     refused(3, "p alone (ed's .p) waits for addresses");
     refused(4, "an empty line (ed's .+1p) waits for addresses");
-    assert_eq!(lines[5]["data"]["text"], "x\n");
+    assert_eq!(lines[3]["error"]["exit_code"], 1, "a command error exits 1");
+    assert_eq!(lines[5]["data"]["text"], "x\nz\n", ",p is the whole buffer");
     assert_eq!(
         lines[6]["data"]["listing"][0],
         format!("1:{}  x", tag_of("x"))
@@ -598,10 +600,59 @@ fn ed_letters_keep_their_ed_meaning() {
         .lines()
         .map(|l| serde_json::from_str(l).expect("transcript line"))
         .collect();
-    assert_eq!(lines[3]["data"]["text"], "x\n", "u undid the replace");
+    assert_eq!(lines[3]["data"]["text"], "x\nz\n", "u undid the replace");
     assert_eq!(lines[4]["ok"], true, "redo is a command");
-    assert_eq!(lines[5]["data"]["text"], "y\n", "redo put it back");
+    assert_eq!(lines[5]["data"]["text"], "y\nz\n", "redo put it back");
     assert_eq!(out.status.code(), Some(0));
+
+    // `w` refuses to write over a change made on disk; `w!` is ex's
+    // forced write and does. A file of its own: the runs above left
+    // unsaved steps in l.txt's journal for the next open to recover.
+    let path = dir.file("w.txt", "x\nz\n");
+    let mut child = Command::new(MJ)
+        .args(["ed", "--json"])
+        .arg(&path)
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", dir.state())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("mj ed runs");
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("stdout"));
+    let mut reply = |stdin: &mut ChildStdin, command: &str| -> Value {
+        if !command.is_empty() {
+            writeln!(stdin, "{command}").expect("command writes");
+            stdin.flush().expect("flush");
+        }
+        let mut line = String::new();
+        stdout.read_line(&mut line).expect("transcript line");
+        serde_json::from_str(&line).expect("JSON line")
+    };
+    assert_eq!(reply(&mut stdin, "")["command"], "open");
+    let edit = format!(
+        "@apply [{{\"op\":\"replace\",\"ref\":\"1:{}\",\"text\":\"w\"}}]",
+        tag_of("x")
+    );
+    assert_eq!(
+        reply(&mut stdin, &edit)["data"]["ok"],
+        true,
+        "the edit applied"
+    );
+    fs::write(&path, "disk\n").expect("someone else writes the file");
+    let w = reply(&mut stdin, "w");
+    assert_eq!(w["error"]["code"], "buffer.changed_on_disk", "w: {w}");
+    assert_eq!(fs::read_to_string(&path).expect("read"), "disk\n");
+    assert_eq!(reply(&mut stdin, "w!")["ok"], true);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "w\nz\n");
+    writeln!(stdin, "Q").expect("Q");
+    drop(stdin);
+    assert_eq!(
+        child.wait().expect("exits").code(),
+        Some(1),
+        "the refused w"
+    );
 
     let missing_dir = dir.0.join("no-such-dir").join("f.txt");
     let fifo_like = ed(&dir.0, &dir.state(), "Q\n", true);
