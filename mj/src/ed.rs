@@ -197,17 +197,20 @@ impl Ed {
     }
 }
 
-/// Human mode: every incident the ledger could not record is said on
-/// stderr — the event happened, and the user must hear of it (machine mode
-/// carries the same `ledger_errors` in the data).
+/// Human mode: a fault the editor degraded around — why the buffer runs
+/// unjournaled, every incident the ledger could not record — is said on
+/// stderr; the user must hear of it (machine mode carries the same
+/// `error_envelope.v1` objects in the data).
 fn warn_unrecorded(data: &Value, err: &mut impl Write) {
-    for why in data["ledger_errors"]
+    let faults = data["ledger_errors"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
-    {
-        let _ = writeln!(err, "[WARN] {}", envelope::echo(why));
+        .chain(data.get("journal_error"));
+    for fault in faults {
+        if let Some(message) = fault["message"].as_str() {
+            let _ = writeln!(err, "[WARN] {message}");
+        }
     }
 }
 
@@ -365,13 +368,16 @@ mod tests {
     fn unrecorded_incidents_are_said_on_stderr() {
         let mut err = Vec::new();
         warn_unrecorded(
-            &serde_json::json!({"ledger_errors": ["a quarantine incident could not be recorded"]}),
+            &serde_json::json!({
+                "ledger_errors": [{"class": "F3", "code": "ledger.unwritable", "message": "a quarantine incident could not be recorded", "recoverable": true}],
+                "journal_error": {"class": "F3", "code": "journal.locked", "message": "the journal is in use", "recoverable": true},
+            }),
             &mut err,
         );
         warn_unrecorded(&serde_json::json!({"ok": true}), &mut err);
         assert_eq!(
             String::from_utf8_lossy(&err),
-            "[WARN] a quarantine incident could not be recorded\n"
+            "[WARN] a quarantine incident could not be recorded\n[WARN] the journal is in use\n"
         );
     }
 

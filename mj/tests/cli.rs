@@ -457,7 +457,11 @@ fn schema_lists_exactly_the_emitted_error_codes() {
         .map(|c| c["code"].as_str().expect("code").to_owned())
         .collect();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dirs = [root.join("src"), root.join("../crates/majestic-cli/src")];
+    let dirs = [
+        root.join("src"),
+        root.join("../crates/majestic-cli/src"),
+        root.join("../crates/majestic-core/src"),
+    ];
     let mut emitted = std::collections::BTreeSet::new();
     for dir in &dirs {
         for entry in std::fs::read_dir(dir).expect("source dir") {
@@ -518,9 +522,10 @@ fn codes_in(text: &str) -> Vec<String> {
 }
 
 /// The vocabulary half of MJ-RES-0001: the binary's failure taxonomy is
-/// exactly `failure_class.v1` — F0 through F7, no more, no fewer. Not yet
-/// traced: the degraded-mode notices (`journal_error`, `ledger_errors`,
-/// `mj doctor`'s per-journal `error`) are bare strings with no class.
+/// exactly `failure_class.v1` — F0 through F7, no more, no fewer. The
+/// classification half is the envelope tests: every error and every
+/// degraded-mode notice carries exactly one class from that enum
+/// (`agent_path.rs::degraded_mode_notices_answer_the_frozen_envelope`).
 #[test]
 fn the_failure_classes_are_exactly_the_frozen_taxonomy() {
     let corpus = datum::Corpus::vendored().expect("corpus");
@@ -537,12 +542,12 @@ fn the_failure_classes_are_exactly_the_frozen_taxonomy() {
     assert_eq!(ours, frozen);
 }
 
-/// The envelope path of MJ-RES-0010: the errors sampled here — command-line
-/// refusals, headless errors and `mj ed` transcript errors — carry the one
-/// `error_envelope.v1` shape, which also pins each one's class to the frozen
-/// F0–F7 enum. Not yet traced: the degraded-mode notices (`journal_error`,
-/// `ledger_errors`, `mj doctor`'s per-journal `error`) bypass the envelope,
-/// and a hashline refusal is an answer (`rejected`), not an error.
+/// The error half of MJ-RES-0010: command-line refusals, headless errors and
+/// `mj ed` transcript errors carry the one `error_envelope.v1` shape, which
+/// also pins each one's class to the frozen F0–F7 enum. The degraded-mode
+/// notices are `agent_path.rs::degraded_mode_notices_answer_the_frozen_envelope`.
+/// A stale or rejected hashline set is not an error but an answer in the
+/// Frozen `hashline.v1` refusal shape (`rejected`, with the current refs).
 #[test]
 fn every_error_surface_answers_the_frozen_envelope() {
     let corpus = datum::Corpus::vendored().expect("corpus");

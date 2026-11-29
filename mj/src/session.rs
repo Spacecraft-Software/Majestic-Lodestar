@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 use majestic_cli::envelope::CliError;
 use majestic_cli::exit::{ExitCode, FailureClass};
-use majestic_core::{Buffer, BufferError, StateDir};
+use majestic_core::{Buffer, BufferError, Fault, StateDir};
 use serde_json::{Map, Value, json};
 use stratum::document::HashlineResult;
 use stratum::hashline::{self, Outcome, Tag};
@@ -242,7 +242,7 @@ impl Session {
                     "snapshot": snapshot_json(&buffer.document().snapshot_id()),
                     "created": report.created,
                     "replayed": report.replayed,
-                    "journaled": report.journal_error.is_none(),
+                    "journaled": !self.dry_run && report.journal_error.is_none(),
                 });
                 if let Some(recovery) = &report.recovery {
                     out["recovery"] = Value::String(recovery_name(recovery).to_owned());
@@ -256,11 +256,12 @@ impl Session {
                 if report.unreplayable > 0 {
                     out["unreplayable"] = Value::from(report.unreplayable);
                 }
-                if let Some(why) = &report.journal_error {
-                    out["journal_error"] = Value::String(why.clone());
+                if let Some(fault) = &report.journal_error {
+                    out["journal_error"] = fault_envelope(fault);
                 }
                 if !report.ledger_errors.is_empty() {
-                    out["ledger_errors"] = json!(report.ledger_errors);
+                    out["ledger_errors"] =
+                        report.ledger_errors.iter().map(fault_envelope).collect();
                 }
                 self.buffers.insert(id, Slot::File(Box::new(buffer)));
                 Ok(out)
@@ -424,10 +425,23 @@ impl Session {
             "ownership_kept": report.ownership_kept,
         });
         if !report.ledger_errors.is_empty() {
-            out["ledger_errors"] = json!(report.ledger_errors);
+            out["ledger_errors"] = report.ledger_errors.iter().map(fault_envelope).collect();
         }
         Ok(out)
     }
+}
+
+/// A fault the editor degraded around, in the `error_envelope.v1` shape
+/// (MJ-RES-0010): class F3 — a component (the journal, the ledger) failed
+/// and editing goes on without it — and always recoverable.
+#[must_use]
+pub fn fault_envelope(fault: &Fault) -> Value {
+    json!({
+        "class": FailureClass::F3.as_str(),
+        "code": fault.code,
+        "message": majestic_cli::envelope::echo(&fault.message),
+        "recoverable": true,
+    })
 }
 
 fn refusal(outcome: &Outcome) -> Value {

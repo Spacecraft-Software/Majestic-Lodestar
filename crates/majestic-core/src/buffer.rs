@@ -27,7 +27,6 @@
 //! labels are not carried over.
 
 use std::collections::hash_map::RandomState;
-use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Write};
@@ -39,7 +38,7 @@ use serde_json::{Value, json};
 use stratum::document::HashlineResult;
 use stratum::edit::EditError;
 use stratum::hashline::Op;
-use stratum::journal::{self, Journal, Recovery, Step, StepKind};
+use stratum::journal::{self, Journal, JournalError, Recovery, Step, StepKind};
 use stratum::{Document, Edit, Rope, SnapshotId};
 
 use crate::ledger::{IncidentKind, Ledger};
@@ -95,6 +94,48 @@ pub enum BufferError {
     },
 }
 
+/// A fault the buffer degraded around: why it runs unjournaled, or an
+/// incident the ledger could not record. Editing goes on; the caller
+/// reports it in the `error_envelope.v1` shape under its stable `code`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    /// The stable code: `journal.locked`, `journal.io`,
+    /// `journal.sync_failed` or `ledger.unwritable`.
+    pub code: &'static str,
+    /// What happened, for a person.
+    pub message: String,
+}
+
+impl Fault {
+    /// The fault a journal error leaves the buffer in.
+    fn journal(e: &JournalError) -> Self {
+        match e {
+            JournalError::Locked(_) => Fault {
+                code: "journal.locked",
+                message: e.to_string(),
+            },
+            _ => Fault {
+                code: "journal.io",
+                message: e.to_string(),
+            },
+        }
+    }
+
+    /// An incident the ledger could not record.
+    fn ledger(message: String) -> Self {
+        Fault {
+            code: "ledger.unwritable",
+            message,
+        }
+    }
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 /// What opening found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenReport {
@@ -107,11 +148,12 @@ pub struct OpenReport {
     /// How many recovered steps did not fit and were set aside with their
     /// journal.
     pub unreplayable: usize,
-    /// Why the buffer is unjournaled, when it is.
-    pub journal_error: Option<String>,
+    /// Why the buffer is unjournaled, when a fault made it so. `None` for
+    /// a dry run ([`Buffer::preview`]), which journals nothing by design.
+    pub journal_error: Option<Fault>,
     /// Every incident the ledger could not record, with why: each event
     /// happened, and the caller must report it.
-    pub ledger_errors: Vec<String>,
+    pub ledger_errors: Vec<Fault>,
     /// For a dry run ([`Buffer::preview`]), what a real open would find in
     /// the journal — `clean`, `torn-tail`, `quarantined` or
     /// `base-mismatch` — where `recovery` is `None` because nothing was
@@ -131,7 +173,7 @@ pub struct SaveReport {
     /// Every incident the save caused that the ledger could not record,
     /// with why: each event happened, and the caller must report it (the
     /// same contract, and spelling, as [`OpenReport::ledger_errors`]).
-    pub ledger_errors: Vec<String>,
+    pub ledger_errors: Vec<Fault>,
 }
 
 /// The acknowledgement of a mutation.
@@ -152,7 +194,7 @@ pub struct Buffer {
     doc: Document,
     journal: Option<Journal>,
     journal_path: PathBuf,
-    journal_error: Option<String>,
+    journal_error: Option<Fault>,
     ledger: Ledger,
     saved_generation: u64,
     /// BLAKE3 of the content on disk when it was last read or written.
@@ -281,7 +323,6 @@ impl Buffer {
     pub fn preview(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
         let (mut buffer, mut report, text) = Self::read(path, state)?;
         buffer.dry_run = true;
-        let mut why = "a dry run journals nothing".to_owned();
         match journal::peek(&buffer.journal_path) {
             Ok(None) => {}
             Ok(Some(peeked)) => {
@@ -302,11 +343,17 @@ impl Buffer {
                 }
             }
             Err(e) => {
-                let _ = write!(why, "; the journal could not be read: {e}");
+                let fault = Fault {
+                    code: "journal.io",
+                    message: format!(
+                        "the journal {} could not be read: {e}",
+                        buffer.journal_path.display()
+                    ),
+                };
+                buffer.journal_error = Some(fault.clone());
+                report.journal_error = Some(fault);
             }
         }
-        buffer.journal_error = Some(why.clone());
-        report.journal_error = Some(why);
         Ok((buffer, report))
     }
 
@@ -353,16 +400,17 @@ impl Buffer {
 
     /// Recovers, logs each repair as it happens, replays, and starts the
     /// journal. Returns why the buffer runs unjournaled, on failure.
-    fn start_journal(&mut self, base: &[u8], report: &mut OpenReport) -> Result<(), String> {
+    fn start_journal(&mut self, base: &[u8], report: &mut OpenReport) -> Result<(), Fault> {
         // Hold the journal before touching it: another editor of this file
         // keeps its journal, untouched, and this buffer runs unjournaled.
-        self.journal_lock = Some(journal::lock(&self.journal_path).map_err(|e| e.to_string())?);
+        self.journal_lock =
+            Some(journal::lock(&self.journal_path).map_err(|e| Fault::journal(&e))?);
         let id = self.path.display().to_string();
-        let mut recovered = Journal::recover(&self.journal_path).map_err(|e| e.to_string())?;
+        let mut recovered = Journal::recover(&self.journal_path).map_err(|e| Fault::journal(&e))?;
         self.log_repair(&recovered.recovery, report);
         let before = recovered.recovery.clone();
         Journal::set_aside_if_stale(&self.journal_path, &mut recovered, base)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Fault::journal(&e))?;
         if recovered.recovery != before {
             self.log_repair(&recovered.recovery, report);
         }
@@ -380,7 +428,7 @@ impl Buffer {
             // the canonical path.
             let moved_to = match &recovered.recovery {
                 Recovery::Quarantined { moved_to, .. } => moved_to.clone(),
-                _ => journal::set_aside(&self.journal_path).map_err(|e| e.to_string())?,
+                _ => journal::set_aside(&self.journal_path).map_err(|e| Fault::journal(&e))?,
             };
             self.log(
                 IncidentKind::Quarantine,
@@ -398,9 +446,10 @@ impl Buffer {
                 &id,
                 &recovered.steps[..report.replayed],
             )
-            .map_err(|e| e.to_string())?
+            .map_err(|e| Fault::journal(&e))?
         } else {
-            Journal::start(&self.journal_path, base, &id, &recovered).map_err(|e| e.to_string())?
+            Journal::start(&self.journal_path, base, &id, &recovered)
+                .map_err(|e| Fault::journal(&e))?
         };
         if report.replayed > 0 && report.unreplayable == 0 {
             self.log(
@@ -457,11 +506,11 @@ impl Buffer {
     /// caller reports it — an owed event is never dropped silently.
     fn log(&self, kind: IncidentKind, detail: &Value, report: &mut OpenReport) {
         if let Err(e) = self.ledger.record(kind, Some(&self.path), detail) {
-            report.ledger_errors.push(format!(
+            report.ledger_errors.push(Fault::ledger(format!(
                 "a {} incident could not be recorded in {}: {e}",
                 kind.as_str(),
                 self.ledger.path().display()
-            ));
+            )));
         }
     }
 
@@ -498,12 +547,13 @@ impl Buffer {
     /// Why the buffer runs unjournaled, or why its durability window is
     /// currently unbounded, when either holds.
     #[must_use]
-    pub fn journal_error(&self) -> Option<String> {
+    pub fn journal_error(&self) -> Option<Fault> {
         if let Some(e) = &self.journal_error {
             return Some(e.clone());
         }
-        self.sync_failed.load(Ordering::Acquire).then(|| {
-            "a background fsync of the journal failed; it is retried on the next edit, and until it succeeds a power loss could lose acknowledged edits".to_owned()
+        self.sync_failed.load(Ordering::Acquire).then(|| Fault {
+            code: "journal.sync_failed",
+            message: "a background fsync of the journal failed; it is retried on the next edit, and until it succeeds a power loss could lose acknowledged edits".to_owned(),
         })
     }
 
@@ -519,7 +569,7 @@ impl Buffer {
             edits,
         };
         if let Err(e) = journal.append(&step) {
-            self.journal_error = Some(e.to_string());
+            self.journal_error = Some(Fault::journal(&e));
             self.journal = None;
             return false;
         }
@@ -732,7 +782,7 @@ impl Buffer {
                 Ok(lock) => self.journal_lock = Some(lock),
                 Err(e) => {
                     self.journal = None;
-                    self.journal_error = Some(e.to_string());
+                    self.journal_error = Some(Fault::journal(&e));
                     return;
                 }
             }
@@ -750,10 +800,10 @@ impl Buffer {
                                 "moved_to": moved_to.display().to_string(),
                             }),
                         ) {
-                            report.ledger_errors.push(format!(
+                            report.ledger_errors.push(Fault::ledger(format!(
                                 "a quarantine incident could not be recorded in {}: {e}",
                                 self.ledger.path().display()
-                            ));
+                            )));
                         }
                     }
                     Err(e) => {
@@ -763,7 +813,7 @@ impl Buffer {
                         // retries the move before anything is created.
                         self.journal_lock = None;
                         self.journal = None;
-                        self.journal_error = Some(e.to_string());
+                        self.journal_error = Some(Fault::journal(&e));
                         return;
                     }
                 }
@@ -781,7 +831,7 @@ impl Buffer {
             }
             Err(e) => {
                 self.journal = None;
-                self.journal_error = Some(e.to_string());
+                self.journal_error = Some(Fault::journal(&e));
             }
         }
     }
