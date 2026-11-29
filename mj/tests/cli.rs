@@ -493,3 +493,91 @@ fn codes_in(text: &str) -> Vec<String> {
     }
     codes
 }
+
+/// MJ-RES-0001: the binary's failure taxonomy is exactly `failure_class.v1`
+/// — F0 through F7, no more, no fewer — and a `CliError` carries one class.
+#[test]
+fn the_failure_classes_are_exactly_the_frozen_taxonomy() {
+    let corpus = datum::Corpus::vendored().expect("corpus");
+    let frozen: Vec<&str> = corpus.schema("failure_class.v1").expect("failure_class.v1")["enum"]
+        .as_array()
+        .expect("an enum")
+        .iter()
+        .map(|v| v.as_str().expect("a class"))
+        .collect();
+    let ours: Vec<&str> = majestic_cli::exit::FailureClass::ALL
+        .iter()
+        .map(|c| c.as_str())
+        .collect();
+    assert_eq!(ours, frozen);
+}
+
+/// MJ-RES-0010: every error the binary reports — on the command line, on
+/// the headless surface and in an `mj ed` transcript — carries the one
+/// uniform `error_envelope.v1` shape.
+#[test]
+fn every_error_surface_answers_the_frozen_envelope() {
+    let corpus = datum::Corpus::vendored().expect("corpus");
+    let envelope = corpus
+        .validator("error_envelope.v1")
+        .expect("envelope schema");
+    let scratch = std::env::temp_dir().join(format!(
+        "mj-cli-envelope-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    std::fs::create_dir_all(&scratch).expect("scratch");
+    let state = scratch.join("state").display().to_string();
+    let dir = scratch.display().to_string();
+    let mut errors = Vec::new();
+    // The command line: a usage error, an unavailable format, an unknown
+    // schema name, a refused doctor, a file mj ed cannot open.
+    for (args, env) in [
+        (&["describe", "-q", "-v", "--json"][..], &[][..]),
+        (&["describe", "--format", "yaml"][..], &[][..]),
+        (&["schema", "nope", "--json"][..], &[][..]),
+        (&["doctor", "--json"][..], &[][..]),
+        (
+            &["ed", "--json", dir.as_str()][..],
+            &[("MAJESTIC_STATE_DIR", state.as_str())][..],
+        ),
+    ] {
+        let out = mj(args, env, "");
+        assert_ne!(out.status.code(), Some(0), "{args:?}");
+        let body: Value = serde_json::from_slice(&out.stderr).expect("an error object");
+        errors.push((format!("{args:?}"), body["error"].clone()));
+    }
+    // The headless surface and an mj ed transcript.
+    let headless = mj(
+        &["--headless"],
+        &[("MAJESTIC_STATE_DIR", state.as_str())],
+        "{\"command\":\"buffer.text\",\"params\":{\"buffer_id\":\"b9\"}}\nnot json\n",
+    );
+    for line in String::from_utf8_lossy(&headless.stdout).lines() {
+        let reply: Value = serde_json::from_str(line).expect("a reply");
+        errors.push((line.to_owned(), reply["error"].clone()));
+    }
+    let file = scratch.join("e.txt");
+    std::fs::write(&file, "x\n").expect("file");
+    let transcript = mj(
+        &["ed", "--json", file.to_str().expect("utf-8 path")],
+        &[("MAJESTIC_STATE_DIR", state.as_str())],
+        "zz\n@apply nope\nQ\n",
+    );
+    for line in String::from_utf8_lossy(&transcript.stdout).lines() {
+        let reply: Value = serde_json::from_str(line).expect("a transcript line");
+        if reply["ok"] == false {
+            errors.push((line.to_owned(), reply["error"].clone()));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+    assert!(errors.len() >= 9, "{errors:?}");
+    for (source, error) in &errors {
+        assert!(error.is_object(), "{source}: no error object");
+        if let Err(why) = envelope.check(error) {
+            panic!("{source}: {error} breaks error_envelope.v1: {why:?}");
+        }
+    }
+}

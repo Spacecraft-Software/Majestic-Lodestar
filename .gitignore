@@ -19,3 +19,6 @@
 *.rs.bk
 *.swp
 .DS_Store
+
+# Python bytecode from tools/*.py
+__pycache__/
