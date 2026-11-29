@@ -2,11 +2,11 @@
   "schema": "majestic.sdd.requirements.v1",
   "generated_by": "tools/sdd-lint.py",
   "note": "GENERATED — do not hand-edit. The authored source is the requirement table in each sdd/specs/<unit>.md. Regenerate with `python3 tools/sdd-lint.py`; `--check` verifies freshness without writing.",
-  "count": 577,
+  "count": 580,
   "drafts": 15,
   "units": 21,
   "by_milestone": {
-    "M0": 69,
+    "M0": 72,
     "M0.0": 6,
     "M1": 168,
     "M2": 121,
@@ -28,7 +28,7 @@
     "platform-posture": 57,
     "quartermaster": 20,
     "resilience": 22,
-    "scribe": 25,
+    "scribe": 28,
     "seraph": 31,
     "seraph-kernel": 16,
     "stratum": 19
@@ -4791,6 +4791,33 @@
       "milestone": "M3",
       "applicability": "INVARIANT",
       "verification": "auto — `vectors/reticle/` (Touchstone family C)"
+    },
+    {
+      "id": "MJ-SCR-0026",
+      "unit": "scribe",
+      "statement": "An `ed`/`ex` lineage spelling MUST keep its lineage meaning, the `ex`-mirror rule deciding where `ed` and `ex` differ, and a Majestic command MUST NOT re-mean one.",
+      "source": "PRD-01 §6.10",
+      "milestone": "M0",
+      "applicability": "INVARIANT",
+      "verification": "auto — Touchstone family A"
+    },
+    {
+      "id": "MJ-SCR-0027",
+      "unit": "scribe",
+      "statement": "A spelling the build does not run, whether a lineage command or form it does not yet ship or a typo, MUST be refused with `ed.command.unknown` and MUST NOT be given another meaning; a form the build runs MUST answer that form's own errors.",
+      "source": "PRD-01 §6.10",
+      "milestone": "M0",
+      "applicability": "INVARIANT",
+      "verification": "auto — Touchstone family A"
+    },
+    {
+      "id": "MJ-SCR-0028",
+      "unit": "scribe",
+      "statement": "A Majestic command with no lineage counterpart MUST be spelled `@` followed immediately by a lowercase name of two or more letters, from the closed set PRD-01 names (`@tags` and `@apply` at M0), and any other `@` name MUST be refused with `ed.command.unknown`.",
+      "source": "PRD-01 §6.10",
+      "milestone": "M0",
+      "applicability": "INVARIANT",
+      "verification": "auto — Touchstone family A"
     },
     {
       "id": "MJ-SER-0001",
