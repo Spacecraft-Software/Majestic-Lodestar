@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Mohamed Hammad <Mohamed.Hammad@SpacecraftSoftware.org>
+// Rust guideline compliant 2026-05-18
+
+//! `mj ed FILE` — the minimal Scribe (PRD #1 §8 M0, §6.10; MJ-SCR-0001):
+//! open, tagged-line read, hashline apply, save, and a `--json`
+//! transcript. It is a client of the same session verbs the headless
+//! surface serves, so the agent path and the line editor cannot disagree.
+//!
+//! Commands, one per line on stdin:
+//!
+//! | Command | Effect |
+//! |---|---|
+//! | `@tags` | the tagged listing, `LINE:TAG  text` |
+//! | `,p` | the buffer's text |
+//! | `@apply OPS` | apply a hashline edit set (a JSON array of `hashline.v1` ops) |
+//! | `u` / `@redo` | undo / redo |
+//! | `h` | explain the last error |
+//! | `w` / `w!` | write; `w!` writes over a change made on disk |
+//! | `q` / `Q` | quit; `q` refuses once while there are unsaved changes |
+//!
+//! **No command takes a letter `ed` or `ex` already gives a different
+//! meaning.** Where `ed` has the command, it means what it means in `ed`
+//! (`,p`, `u`, `h`, `w`, `q`, `Q`; `w!` is `ex`'s). Majestic's own
+//! additions carry an `@` prefix, a character neither `ed` nor Scribe's
+//! planned `ed`/`ex` vocabulary uses, so the full M1 command set
+//! (MJ-SCR-0002/0003) can land without re-meaning anything here. Addresses
+//! arrive with it; until then `p` alone (the current line, in `ed`) is
+//! refused rather than redefined.
+//!
+//! In human mode an error prints `?` and its reason on stderr; in machine
+//! mode every command answers one JSON line. Exit status (MJ-SCR-0021): 0
+//! clean, 1 when any command failed, 2 when the file could not be opened.
+//! A refused hashline set (stale, or rejected) is an answer, not a
+//! failure: its data carries `rejected` and the current refs to retry with.
+
+use std::io::{BufRead, Write};
+use std::path::Path;
+
+use majestic_cli::envelope::{self, CliError};
+use majestic_cli::exit::{ExitCode, FailureClass};
+use serde_json::{Map, Value, json};
+use stratum::{hashline, lines};
+
+use crate::ident;
+use crate::session::Session;
+
+fn params(pairs: &[(&str, Value)]) -> Map<String, Value> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect()
+}
+
+fn usage(message: &str) -> CliError {
+    CliError {
+        class: FailureClass::F2,
+        code: "ed.usage".to_owned(),
+        message: message.to_owned(),
+        hint: Some("mj ed --help".to_owned()),
+        recoverable: true,
+        exit: ExitCode::Usage,
+        capability: None,
+        resource: None,
+    }
+}
+
+/// One command's outcome: text for a person, data for an agent.
+enum Reply {
+    Text(String, Value),
+    Error(CliError),
+    Quit,
+}
+
+struct Ed {
+    session: Session,
+    buffer: String,
+    modified: bool,
+    warned_quit: bool,
+    /// The last error's explanation, for `h`.
+    last_error: Option<String>,
+}
+
+impl Ed {
+    fn call(&mut self, verb: &str, extra: &[(&str, Value)]) -> Result<Value, CliError> {
+        let mut p = params(extra);
+        p.insert("buffer_id".into(), Value::String(self.buffer.clone()));
+        self.session
+            .handle(verb, &p)
+            .unwrap_or_else(|| Err(usage("internal: unknown verb")))
+    }
+
+    fn text(&mut self) -> Result<String, CliError> {
+        Ok(self.call("buffer.text", &[])?["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    }
+
+    /// `@apply OPS`: one hashline set; a refusal is an answer, not an error.
+    fn apply(&mut self, rest: &str) -> Result<Reply, CliError> {
+        let ops = serde_json::from_str::<Value>(rest).map_err(|e| {
+            usage(&format!(
+                "`@apply` takes a JSON array of hashline.v1 ops: {e}"
+            ))
+        })?;
+        // Under --dry-run the session previews: `would_apply`, not `ok`.
+        let data = self.call("edit.apply", &[("ops", ops)])?;
+        if data["ok"] == true {
+            self.modified = true;
+        }
+        let summary = if data["ok"] == true || data["would_apply"] == true {
+            String::new()
+        } else {
+            let now = data["stale_refs"]
+                .as_array()
+                .map(|r| {
+                    let refs: Vec<&str> = r.iter().filter_map(Value::as_str).collect();
+                    format!(": now {}", refs.join(" "))
+                })
+                .unwrap_or_default();
+            format!("? {}{now}\n", data["reason"].as_str().unwrap_or("rejected"))
+        };
+        Ok(Reply::Text(summary, data))
+    }
+
+    fn run(&mut self, line: &str) -> Reply {
+        let (cmd, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let rest = rest.trim();
+        let result = match cmd {
+            "@tags" => self.text().map(|text| {
+                let rope = stratum::Rope::from(text.as_str());
+                let listing = hashline::listing(&rope);
+                let mut out = listing.join("\n");
+                if !listing.is_empty() {
+                    out.push('\n');
+                }
+                Reply::Text(
+                    out,
+                    json!({"listing": listing, "lines": lines::count(&rope)}),
+                )
+            }),
+            ",p" => self
+                .text()
+                .map(|text| Reply::Text(text.clone(), json!({"text": text}))),
+            "p" => Err(usage(
+                "addressed commands arrive with Scribe at M1; `,p` prints the whole buffer",
+            )),
+            "@apply" => self.apply(rest),
+            "u" | "@redo" => self
+                .call(if cmd == "u" { "undo" } else { "redo" }, &[])
+                .map(|data| {
+                    if data["ok"] == true {
+                        self.modified = true;
+                    }
+                    Reply::Text(String::new(), data)
+                }),
+            "h" => {
+                let explanation = self
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| "no error".to_owned());
+                Ok(Reply::Text(
+                    format!("{explanation}\n"),
+                    json!({"last_error": explanation}),
+                ))
+            }
+            "w" | "w!" => self
+                .call("buffer.save", &[("force", Value::Bool(cmd == "w!"))])
+                .map(|data| {
+                    // A dry run's `w` answers would_write: nothing was saved.
+                    if data["would_write"] != true {
+                        self.modified = false;
+                    }
+                    Reply::Text(String::new(), data)
+                }),
+            "q" if self.modified && !self.warned_quit => {
+                self.warned_quit = true;
+                Err(usage(
+                    "the buffer has unsaved changes; `w` to write, `Q` or `q` again to quit without",
+                ))
+            }
+            "q" | "Q" => Ok(Reply::Quit),
+            "" => Err(usage("an empty command")),
+            other => Err(usage(&format!(
+                "unknown command `{}`",
+                envelope::echo(other)
+            ))),
+        };
+        if let Err(e) = &result {
+            self.last_error = Some(e.message.clone());
+        }
+        if cmd != "q" {
+            self.warned_quit = false;
+        }
+        result.unwrap_or_else(Reply::Error)
+    }
+}
+
+/// Human mode: every incident the ledger could not record is said on
+/// stderr — the event happened, and the user must hear of it (machine mode
+/// carries the same `ledger_errors` in the data).
+fn warn_unrecorded(data: &Value, err: &mut impl Write) {
+    for why in data["ledger_errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let _ = writeln!(err, "[WARN] {}", envelope::echo(why));
+    }
+}
+
+fn io_failure(e: &std::io::Error) -> CliError {
+    CliError {
+        class: FailureClass::F3,
+        code: "mj.io".to_owned(),
+        message: format!("the transcript could not be written: {e}"),
+        hint: Some("mj doctor".to_owned()),
+        recoverable: true,
+        exit: ExitCode::Failure,
+        capability: None,
+        resource: None,
+    }
+}
+
+/// Runs `mj ed` on `path` in `session` (whose state directory and dry-run
+/// setting the caller chose), reading commands from `input`. Returns
+/// whether every command succeeded.
+///
+/// # Errors
+///
+/// The file cannot be opened (the error object to report), or the streams
+/// fail.
+pub fn run(
+    mut session: Session,
+    path: &Path,
+    machine: bool,
+    command_line: &str,
+    input: impl BufRead,
+    mut out: impl Write,
+    mut err: impl Write,
+) -> Result<bool, CliError> {
+    let opened = session
+        .handle(
+            "buffer.open",
+            &params(&[("path", Value::String(path.display().to_string()))]),
+        )
+        .unwrap_or_else(|| Err(usage("internal: no buffer.open")))
+        .map_err(|mut e| {
+            // MJ-SCR-0021: a startup failure exits 2, whatever the cause.
+            e.exit = ExitCode::Usage;
+            e
+        })?;
+    let buffer = opened["buffer_id"].as_str().unwrap_or("b1").to_owned();
+    if machine {
+        let line = json!({"command": "open", "ok": true, "data": opened});
+        writeln!(out, "{line}").map_err(|e| io_failure(&e))?;
+    } else {
+        if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
+            let _ = writeln!(
+                err,
+                "[OK] recovered {} unsaved step(s) from the journal",
+                opened["replayed"]
+            );
+        }
+        warn_unrecorded(&opened, &mut err);
+    }
+    let mut ed = Ed {
+        session,
+        buffer,
+        modified: opened["replayed"].as_u64().is_some_and(|n| n > 0),
+        warned_quit: false,
+        last_error: None,
+    };
+    let mut all_ok = true;
+    for line in input.lines() {
+        let line = line.map_err(|e| usage(&format!("reading commands: {e}")))?;
+        let line = line.trim_end_matches('\r');
+        let reply = ed.run(line.trim());
+        let done = matches!(reply, Reply::Quit);
+        // The transcript is the result: a write that fails is a failed run,
+        // never a truncated transcript presented as success.
+        let written = match reply {
+            Reply::Text(text, data) => {
+                if machine {
+                    writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": true, "data": data})
+                    )
+                } else {
+                    warn_unrecorded(&data, &mut err);
+                    write!(out, "{text}")
+                }
+            }
+            Reply::Error(e) => {
+                all_ok = false;
+                if machine {
+                    let body = e.to_json(command_line, &envelope::now(), ident::DOCS_BASE);
+                    writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": false, "error": body["error"]})
+                    )
+                } else {
+                    let _ = writeln!(err, "? {}", envelope::echo(&e.message));
+                    Ok(())
+                }
+            }
+            Reply::Quit => {
+                if machine {
+                    writeln!(
+                        out,
+                        "{}",
+                        json!({"command": line, "ok": true, "data": {"quit": true}})
+                    )
+                } else {
+                    Ok(())
+                }
+            }
+        };
+        written
+            .and_then(|()| out.flush())
+            .map_err(|e| io_failure(&e))?;
+        if done {
+            break;
+        }
+    }
+    Ok(all_ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use majestic_core::StateDir;
+    use stratum::Rope;
+
+    use super::*;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "mj-ed-unit-{name}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos())
+            ));
+            std::fs::create_dir_all(&dir).expect("scratch dir");
+            Self(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn unrecorded_incidents_are_said_on_stderr() {
+        let mut err = Vec::new();
+        warn_unrecorded(
+            &serde_json::json!({"ledger_errors": ["a quarantine incident could not be recorded"]}),
+            &mut err,
+        );
+        warn_unrecorded(&serde_json::json!({"ok": true}), &mut err);
+        assert_eq!(
+            String::from_utf8_lossy(&err),
+            "[WARN] a quarantine incident could not be recorded\n"
+        );
+    }
+
+    /// Re-review of #7, finding 3: a dry-run preview that would apply
+    /// prints nothing in human mode — never `? rejected`.
+    #[test]
+    fn a_human_dry_run_preview_that_would_apply_is_silent() {
+        let dir = Scratch::new("preview");
+        let path = dir.0.join("p.txt");
+        std::fs::write(&path, "one\n").expect("file");
+        let tag = hashline::listing(&Rope::from("one\n"))[0]
+            .split_once("  ")
+            .map(|(r, _)| r.to_owned())
+            .expect("a ref");
+        let script =
+            format!("@apply [{{\"op\":\"replace\",\"ref\":\"{tag}\",\"text\":\"ONE\"}}]\nQ\n");
+        let session = Session::new(Some(StateDir::at(dir.0.join("state")))).dry_run(true);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ok = run(
+            session,
+            &path,
+            false,
+            "mj ed --dry-run p.txt",
+            script.as_bytes(),
+            &mut out,
+            &mut err,
+        )
+        .expect("runs");
+        assert!(ok, "stderr: {}", String::from_utf8_lossy(&err));
+        assert_eq!(String::from_utf8_lossy(&out), "");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "one\n");
+    }
+}

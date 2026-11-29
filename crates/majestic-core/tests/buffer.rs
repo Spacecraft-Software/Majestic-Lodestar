@@ -372,3 +372,202 @@ fn a_save_keeps_the_original_mode() {
     let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o7777;
     assert_eq!(mode, 0o2754);
 }
+
+/// Two editors of one file: the second opens locked out of the journal,
+/// runs unjournaled, and its save never truncates the journal the first is
+/// appending to.
+#[test]
+fn a_second_editor_never_writes_the_first_editors_journal() {
+    let dir = Scratch::new("two-editors");
+    let path = dir.file("m.txt", "a\n");
+    let mut first = open(&path, &dir.state());
+    let (mut second, report) = Buffer::open(&path, &dir.state()).expect("opens");
+    assert!(report.journal_error.is_some(), "the second is locked out");
+    let ack = second.edit(insert(0, "2")).expect("edit");
+    assert!(!ack.journaled);
+    let _ = second.save().expect("save");
+    assert!(
+        second.journal_error().is_some(),
+        "still locked out after saving"
+    );
+    // The first editor's journal is intact and still its own.
+    let ack = first.edit(insert(0, "1")).expect("edit");
+    assert!(ack.journaled);
+    drop(second);
+    drop(first);
+    let (_, reopened) = Buffer::open(&path, &dir.state()).expect("reopens");
+    // The first editor's step was written against "a\n", but the file is now
+    // "2a\n": its journal is set aside, never replayed onto other content.
+    assert!(
+        matches!(reopened.recovery, Some(Recovery::BaseMismatch { .. })),
+        "{reopened:?}"
+    );
+}
+
+/// A dry-run open shows what a real open would — the journal's unsaved
+/// step replayed in memory — but locks, repairs and logs nothing, and its
+/// save is refused.
+#[test]
+fn a_preview_replays_in_memory_and_never_writes() {
+    let dir = Scratch::new("preview");
+    let path = dir.file("p.txt", "a\n");
+    let journal = {
+        let mut first = open(&path, &dir.state());
+        assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+        first.journal_path().to_owned()
+    };
+    let before = fs::read(&journal).expect("journal");
+    let (mut preview, report) = Buffer::preview(&path, &dir.state()).expect("previews");
+    assert_eq!(report.replayed, 1);
+    assert_eq!(report.recovery, None, "nothing was repaired");
+    assert_eq!(report.would_recover, Some("clean"));
+    assert_eq!(preview.text().to_string(), "1a\n");
+    // A real editor can still take the journal: a preview holds no lock.
+    let (real, real_report) = Buffer::open(&path, &dir.state()).expect("opens");
+    assert!(real_report.journal_error.is_none(), "{real_report:?}");
+    drop(real);
+    assert!(matches!(preview.save(), Err(BufferError::DryRun { .. })));
+    assert!(matches!(
+        preview.save_over(),
+        Err(BufferError::DryRun { .. })
+    ));
+    assert_eq!(fs::read_to_string(&path).expect("read"), "a\n");
+    assert_eq!(fs::read(&journal).expect("journal"), before);
+}
+
+/// An editor that opened locked out and saves after the lock holder died
+/// takes the lock — and moves the dead editor's journal aside, logged,
+/// rather than truncating acknowledged steps it never saw.
+#[test]
+fn a_late_lock_sets_the_previous_holders_journal_aside() {
+    let dir = Scratch::new("late-lock");
+    let path = dir.file("l.txt", "a\n");
+    let state = dir.state();
+    let mut first = open(&path, &state);
+    let (mut second, report) = Buffer::open(&path, &state).expect("opens");
+    assert!(report.journal_error.is_some(), "locked out");
+    assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+    let evidence = fs::read(first.journal_path()).expect("journal");
+    drop(first); // dies with an acknowledged, unsaved step
+    let _ = second.edit(insert(0, "2")).expect("edit");
+    let saved = second.save().expect("saves");
+    assert!(saved.ledger_errors.is_empty(), "{saved:?}");
+    assert!(
+        second.journal_error().is_none(),
+        "the save took the free lock"
+    );
+    let moved: Vec<_> = fs::read_dir(state.journal_dir())
+        .expect("journal dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().contains(".quarantined-"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(fs::read(&moved[0]).expect("evidence"), evidence);
+    let events = majestic_core::Ledger::in_state_dir(state.root())
+        .read()
+        .expect("ledger");
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "quarantine" && e["detail"]["reason"] == "inherited-journal"),
+        "{events:?}"
+    );
+}
+
+/// A preview predicts what a real open does: a corrupt journal for content
+/// that has since changed is quarantined (recovery's first move), not set
+/// aside for its base.
+#[test]
+fn a_preview_predicts_a_corrupt_stale_journal_as_quarantined() {
+    let dir = Scratch::new("preview-corrupt");
+    let path = dir.file("c.txt", "a\n");
+    let state = dir.state();
+    let journal = {
+        let mut first = open(&path, &state);
+        let header = fs::metadata(first.journal_path()).expect("journal").len();
+        for _ in 0..3 {
+            assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+        }
+        let journal = first.journal_path().to_owned();
+        drop(first);
+        // Damage the first of three equal records: intact records follow
+        // it, so the journal is corrupt, not torn.
+        let mut bytes = fs::read(&journal).expect("journal");
+        let record = (bytes.len() as u64 - header) / 3;
+        let at = usize::try_from(header + record / 2).expect("offset");
+        bytes[at] ^= 0xff;
+        fs::write(&journal, &bytes).expect("damage");
+        journal
+    };
+    fs::write(&path, "changed\n").expect("change the file");
+    let (_, preview) = Buffer::preview(&path, &state).expect("previews");
+    assert!(journal.exists(), "the preview moved nothing");
+    let (_, real) = Buffer::open(&path, &state).expect("opens");
+    assert!(
+        matches!(real.recovery, Some(Recovery::Quarantined { .. })),
+        "{real:?}"
+    );
+    assert_eq!(preview.would_recover, Some("quarantined"), "{preview:?}");
+    assert_eq!(preview.replayed, real.replayed);
+}
+
+/// Restores a directory's mode when dropped — on a failed assertion too,
+/// so the scratch directory stays removable.
+#[cfg(unix)]
+struct ReadOnly<'a>(&'a Path);
+
+#[cfg(unix)]
+impl Drop for ReadOnly<'_> {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o700));
+    }
+}
+
+/// Re-review of #7: when the inherited journal cannot be moved aside, the
+/// buffer gives the lock back, so a later save retries the move rather
+/// than truncating the evidence.
+#[cfg(unix)]
+#[test]
+fn a_failed_set_aside_never_arms_a_truncating_save() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = Scratch::new("aside-fails");
+    let path = dir.file("s.txt", "a\n");
+    let state = dir.state();
+    let mut first = open(&path, &state);
+    let (mut second, _) = Buffer::open(&path, &state).expect("opens");
+    assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+    let journal = first.journal_path().to_owned();
+    let evidence = fs::read(&journal).expect("journal");
+    drop(first);
+    let journal_dir = state.journal_dir();
+    fs::set_permissions(&journal_dir, fs::Permissions::from_mode(0o500))
+        .expect("read-only journal dir");
+    let read_only = ReadOnly(&journal_dir);
+    // A privileged runner (root) ignores the mode; the scenario cannot be
+    // built there, so the test has nothing to show.
+    let probe = journal_dir.join("probe");
+    if fs::write(&probe, b"").is_ok() {
+        let _ = fs::remove_file(&probe);
+        return;
+    }
+    let _ = second.save().expect("the file still saves");
+    assert!(
+        second.journal_error().is_some(),
+        "unjournaled while the move fails"
+    );
+    assert_eq!(fs::read(&journal).expect("journal"), evidence, "untouched");
+    drop(read_only);
+    let _ = second.edit(insert(0, "2")).expect("edit");
+    let _ = second.save().expect("saves");
+    let moved: Vec<_> = fs::read_dir(&journal_dir)
+        .expect("journal dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().contains(".quarantined-"))
+        .collect();
+    assert_eq!(moved.len(), 1, "the retry moved it aside: {moved:?}");
+    assert_eq!(fs::read(&moved[0]).expect("evidence"), evidence);
+    assert!(second.journal_error().is_none(), "journaled again");
+}

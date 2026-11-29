@@ -146,6 +146,15 @@ pub struct Header {
     pub path: String,
 }
 
+impl Header {
+    /// True when the journal's records were written against exactly `base`
+    /// — the only content they may be replayed onto.
+    #[must_use]
+    pub fn written_against(&self, base: &[u8]) -> bool {
+        self.base_len == base.len() as u64 && self.base_hash == *blake3::hash(base).as_bytes()
+    }
+}
+
 /// What [`Journal::recover`] found and did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recovery {
@@ -201,6 +210,48 @@ pub enum JournalError {
     /// A record would exceed the frame size limit.
     #[error("a journal record of {0} bytes exceeds the frame limit")]
     TooLarge(usize),
+    /// Another holder — another `mj` process, or another buffer on the same
+    /// file — has the journal locked.
+    #[error("the journal {0} is in use by another editor of the same file")]
+    Locked(PathBuf),
+}
+
+/// An exclusive hold on a journal, taken before recovery and kept for as
+/// long as the journal is written: two editors of one file never interleave
+/// their histories in one journal. It is a lock on a sidecar file, so
+/// recovery may move or replace the journal itself while it is held.
+#[derive(Debug)]
+pub struct Lock {
+    _file: File,
+}
+
+/// Takes the exclusive lock for the journal at `path`.
+///
+/// # Errors
+///
+/// [`JournalError::Locked`] when another holder has it;
+/// [`JournalError::Io`] when the lock file cannot be opened.
+pub fn lock(path: &Path) -> Result<Lock, JournalError> {
+    let io = |source| JournalError::Io {
+        path: path.to_owned(),
+        source,
+    };
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(io)?;
+    }
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(PathBuf::from(name))
+        .map_err(io)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Lock { _file: file }),
+        Err(std::fs::TryLockError::WouldBlock) => Err(JournalError::Locked(path.to_owned())),
+        Err(std::fs::TryLockError::Error(e)) => Err(io(e)),
+    }
 }
 
 /// An open journal, positioned for appending.
@@ -241,13 +292,11 @@ impl Journal {
             .map_err(io)?;
         file.write_all(&encode_header(&header)).map_err(io)?;
         file.sync_data().map_err(io)?;
-        Ok(Self {
-            path: path.to_owned(),
-            file,
-            policy: SyncPolicy::default(),
-            unsynced: 0,
-            oldest_unsynced: None,
-        })
+        drop(file);
+        // Appending goes through an O_APPEND handle, so a record always lands
+        // at the end of the file. Exclusion is the caller's: only the holder
+        // of the journal's [`lock`] may create or append to it.
+        Self::reopen(path)
     }
 
     /// Reads whatever journal exists at `path`, repairing the file as the
@@ -340,9 +389,10 @@ impl Journal {
         recovered: &mut Recovered,
         base: &[u8],
     ) -> Result<(), JournalError> {
-        let base_matches = recovered.header.as_ref().is_some_and(|h| {
-            h.base_len == base.len() as u64 && h.base_hash == *blake3::hash(base).as_bytes()
-        });
+        let base_matches = recovered
+            .header
+            .as_ref()
+            .is_some_and(|h| h.written_against(base));
         if recovered.header.is_none() || base_matches {
             return Ok(());
         }
@@ -843,6 +893,42 @@ pub fn inspect(path: &Path) -> io::Result<Option<Inspection>> {
             Stop::Corrupt => "corrupt",
         },
     }))
+}
+
+/// Reads a journal's intact prefix without repairing, locking or moving
+/// anything — what a dry run replays in memory.
+///
+/// # Errors
+///
+/// Any I/O error other than the file being absent.
+pub fn peek(path: &Path) -> io::Result<Option<Peeked>> {
+    let mut bytes = Vec::new();
+    match File::open(path) {
+        Ok(mut f) => f.read_to_end(&mut bytes)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let scan = scan(&bytes);
+    Ok(Some(Peeked {
+        header: scan.header,
+        steps: scan.steps,
+        state: match scan.stop {
+            Stop::End => "clean",
+            Stop::Torn => "torn-tail",
+            Stop::Corrupt => "corrupt",
+        },
+    }))
+}
+
+/// A journal's intact prefix, read without repair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peeked {
+    /// The header, when it reads.
+    pub header: Option<Header>,
+    /// The steps of the intact prefix, in order.
+    pub steps: Vec<Step>,
+    /// `clean`, `torn-tail`, or `corrupt`: what recovery would find.
+    pub state: &'static str,
 }
 
 /// A read-only report on one journal file.

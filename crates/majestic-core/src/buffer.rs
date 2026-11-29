@@ -27,6 +27,7 @@
 //! labels are not carried over.
 
 use std::collections::hash_map::RandomState;
+use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Write};
@@ -71,6 +72,20 @@ pub enum BufferError {
     /// The buffer has no file to save to.
     #[error("the buffer has no file")]
     NoFile,
+    /// The path names something other than a regular file (a directory, a
+    /// FIFO, a device): it is refused before anything reads from it.
+    #[error("{path} is not a regular file")]
+    NotRegular {
+        /// The path.
+        path: PathBuf,
+    },
+    /// The buffer was opened for a dry run ([`Buffer::preview`]): it is
+    /// never written.
+    #[error("{path} was opened for a dry run; nothing is written")]
+    DryRun {
+        /// The file.
+        path: PathBuf,
+    },
     /// The file changed on disk since the buffer read it; saving would
     /// overwrite those changes. [`Buffer::save_over`] saves anyway.
     #[error("{path} changed on disk since it was opened; saving would overwrite that change")]
@@ -97,10 +112,15 @@ pub struct OpenReport {
     /// Every incident the ledger could not record, with why: each event
     /// happened, and the caller must report it.
     pub ledger_errors: Vec<String>,
+    /// For a dry run ([`Buffer::preview`]), what a real open would find in
+    /// the journal — `clean`, `torn-tail`, `quarantined` or
+    /// `base-mismatch` — where `recovery` is `None` because nothing was
+    /// repaired. `None` for a real open, or when there is no journal.
+    pub would_recover: Option<&'static str>,
 }
 
 /// What a save did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveReport {
     /// The directory entry was synced. When false the content is on disk,
     /// but a power loss could still revert the rename.
@@ -108,6 +128,10 @@ pub struct SaveReport {
     /// The original owner and group could be restored (always true when
     /// the file is new or already the process's).
     pub ownership_kept: bool,
+    /// Every incident the save caused that the ledger could not record,
+    /// with why: each event happened, and the caller must report it (the
+    /// same contract, and spelling, as [`OpenReport::ledger_errors`]).
+    pub ledger_errors: Vec<String>,
 }
 
 /// The acknowledgement of a mutation.
@@ -135,6 +159,11 @@ pub struct Buffer {
     disk_hash: Option<[u8; 32]>,
     /// Set by a background fsync that failed; the next append retries.
     sync_failed: Arc<AtomicBool>,
+    /// Opened by [`Buffer::preview`]: never journaled, logged or saved.
+    dry_run: bool,
+    /// The exclusive hold on this file's journal, while the buffer has it;
+    /// held for its `Drop`, which releases the lock with the buffer.
+    journal_lock: Option<journal::Lock>,
     /// Tickets for background fsyncs: only the latest-issued may clear
     /// `sync_failed`, so an older sync finishing late cannot erase a newer
     /// failure.
@@ -182,6 +211,32 @@ fn canonical(path: &Path) -> PathBuf {
     }
 }
 
+/// Reads a regular file and nothing else. The path is checked before it is
+/// opened, so a FIFO or a device is refused without blocking or reading;
+/// the opened handle is checked again, so a swap between the two cannot
+/// slip one through; and the open never blocks.
+fn read_regular(path: &Path) -> Result<Vec<u8>, BufferError> {
+    use std::io::Read as _;
+    let not_regular = || BufferError::NotRegular {
+        path: path.to_owned(),
+    };
+    let meta = fs::metadata(path).map_err(io_error(path))?;
+    if !meta.is_file() {
+        return Err(not_regular());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    let mut file = options.open(path).map_err(io_error(path))?;
+    if !file.metadata().map_err(io_error(path))?.is_file() {
+        return Err(not_regular());
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(io_error(path))?;
+    Ok(bytes)
+}
+
 fn hash_of(bytes: &[u8]) -> [u8; 32] {
     *blake3::hash(bytes).as_bytes()
 }
@@ -205,17 +260,72 @@ impl Buffer {
     /// ledger trouble is never an error here: it is reported in
     /// [`OpenReport`].
     pub fn open(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
+        let (mut buffer, mut report, text) = Self::read(path, state)?;
+        if let Err(why) = buffer.start_journal(text.as_bytes(), &mut report) {
+            buffer.journal_error = Some(why.clone());
+            report.journal_error = Some(why);
+        }
+        Ok((buffer, report))
+    }
+
+    /// Opens `path` for a dry run: the buffer holds what [`Buffer::open`]
+    /// would show — an intact journal prefix written against exactly this
+    /// content is replayed, in memory — but nothing is repaired, locked,
+    /// journaled or logged, and a save is refused
+    /// ([`BufferError::DryRun`]). [`OpenReport::would_recover`] says what a
+    /// real open would find.
+    ///
+    /// # Errors
+    ///
+    /// As [`Buffer::open`].
+    pub fn preview(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
+        let (mut buffer, mut report, text) = Self::read(path, state)?;
+        buffer.dry_run = true;
+        let mut why = "a dry run journals nothing".to_owned();
+        match journal::peek(&buffer.journal_path) {
+            Ok(None) => {}
+            Ok(Some(peeked)) => {
+                let fits = peeked
+                    .header
+                    .as_ref()
+                    .is_none_or(|h| h.written_against(text.as_bytes()));
+                // Recovery's order: a corrupt journal is quarantined first,
+                // and a quarantined one is not set aside again for its base.
+                report.would_recover = Some(match peeked.state {
+                    "corrupt" => "quarantined",
+                    _ if !fits => "base-mismatch",
+                    other => other,
+                });
+                if fits {
+                    report.replayed = buffer.replay(&peeked.steps);
+                    report.unreplayable = peeked.steps.len() - report.replayed;
+                }
+            }
+            Err(e) => {
+                let _ = write!(why, "; the journal could not be read: {e}");
+            }
+        }
+        buffer.journal_error = Some(why.clone());
+        report.journal_error = Some(why);
+        Ok((buffer, report))
+    }
+
+    /// Reads `path` into an unjournaled buffer: the part of opening that
+    /// touches nothing but the file.
+    fn read(path: &Path, state: &StateDir) -> Result<(Self, OpenReport, String), BufferError> {
         let path = canonical(path);
-        let (bytes, created) = match fs::read(&path) {
+        let (bytes, created) = match read_regular(&path) {
             Ok(bytes) => (bytes, false),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (Vec::new(), true),
-            Err(e) => return Err(io_error(&path)(e)),
+            Err(BufferError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                (Vec::new(), true)
+            }
+            Err(e) => return Err(e),
         };
         let disk_hash = (!created).then(|| hash_of(&bytes));
         let text = String::from_utf8(bytes)
             .map_err(|_not_utf8| BufferError::NotUtf8 { path: path.clone() })?;
         let id = path.display().to_string();
-        let mut buffer = Self {
+        let buffer = Self {
             doc: Document::new(id, Rope::from(text.as_str())),
             journal_path: state.journal_for(&path),
             path,
@@ -226,25 +336,27 @@ impl Buffer {
             disk_hash,
             sync_failed: Arc::new(AtomicBool::new(false)),
             sync_issued: Arc::new(AtomicU64::new(0)),
+            dry_run: false,
+            journal_lock: None,
         };
-        let mut report = OpenReport {
+        let report = OpenReport {
             created,
             recovery: None,
             replayed: 0,
             unreplayable: 0,
             journal_error: None,
             ledger_errors: Vec::new(),
+            would_recover: None,
         };
-        if let Err(why) = buffer.start_journal(text.as_bytes(), &mut report) {
-            buffer.journal_error = Some(why.clone());
-            report.journal_error = Some(why);
-        }
-        Ok((buffer, report))
+        Ok((buffer, report, text))
     }
 
     /// Recovers, logs each repair as it happens, replays, and starts the
     /// journal. Returns why the buffer runs unjournaled, on failure.
     fn start_journal(&mut self, base: &[u8], report: &mut OpenReport) -> Result<(), String> {
+        // Hold the journal before touching it: another editor of this file
+        // keeps its journal, untouched, and this buffer runs unjournaled.
+        self.journal_lock = Some(journal::lock(&self.journal_path).map_err(|e| e.to_string())?);
         let id = self.path.display().to_string();
         let mut recovered = Journal::recover(&self.journal_path).map_err(|e| e.to_string())?;
         self.log_repair(&recovered.recovery, report);
@@ -509,12 +621,18 @@ impl Buffer {
     ///
     /// [`BufferError::ChangedOnDisk`] when the file on disk is no longer
     /// what the buffer read; [`BufferError::Io`] when the write, sync or
-    /// rename fails, in which case the file on disk is the old one.
+    /// rename fails, in which case the file on disk is the old one;
+    /// [`BufferError::DryRun`] for a buffer [`Buffer::preview`] opened.
     pub fn save(&mut self) -> Result<SaveReport, BufferError> {
-        let on_disk = match fs::read(&self.path) {
+        if self.dry_run {
+            return Err(BufferError::DryRun {
+                path: self.path.clone(),
+            });
+        }
+        let on_disk = match read_regular(&self.path) {
             Ok(bytes) => Some(hash_of(&bytes)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(io_error(&self.path)(e)),
+            Err(BufferError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
         };
         if on_disk != self.disk_hash {
             return Err(BufferError::ChangedOnDisk {
@@ -530,8 +648,14 @@ impl Buffer {
     /// # Errors
     ///
     /// [`BufferError::Io`] when the write, sync or rename fails; the file
-    /// on disk is then the old one.
+    /// on disk is then the old one. [`BufferError::DryRun`] for a buffer
+    /// [`Buffer::preview`] opened.
     pub fn save_over(&mut self) -> Result<SaveReport, BufferError> {
+        if self.dry_run {
+            return Err(BufferError::DryRun {
+                path: self.path.clone(),
+            });
+        }
         let text = self.doc.text().to_string();
         let dir = self
             .path
@@ -587,6 +711,64 @@ impl Buffer {
         let directory_synced = File::open(&dir).and_then(|d| d.sync_all()).is_ok();
         self.saved_generation = self.doc.generation();
         self.disk_hash = Some(hash_of(text.as_bytes()));
+        let mut report = SaveReport {
+            directory_synced,
+            ownership_kept,
+            ledger_errors: Vec::new(),
+        };
+        self.restart_journal(&text, &mut report);
+        Ok(report)
+    }
+
+    /// After a save, starts a fresh journal against the saved text.
+    ///
+    /// Only the holder of the journal's lock may write it: a buffer that
+    /// opened locked out (another editor of this file holds it) takes the
+    /// lock now if it has come free, and otherwise stays unjournaled rather
+    /// than truncating a journal someone else is appending to.
+    fn restart_journal(&mut self, text: &str, report: &mut SaveReport) {
+        if self.journal_lock.is_none() {
+            match journal::lock(&self.journal_path) {
+                Ok(lock) => self.journal_lock = Some(lock),
+                Err(e) => {
+                    self.journal = None;
+                    self.journal_error = Some(e.to_string());
+                    return;
+                }
+            }
+            // The journal now at the path was the last holder's, and that
+            // editor may have died with acknowledged steps this buffer never
+            // saw: it is evidence, moved aside and logged, never truncated.
+            if fs::symlink_metadata(&self.journal_path).is_ok() {
+                match journal::set_aside(&self.journal_path) {
+                    Ok(moved_to) => {
+                        if let Err(e) = self.ledger.record(
+                            IncidentKind::Quarantine,
+                            Some(&self.path),
+                            &json!({
+                                "reason": "inherited-journal",
+                                "moved_to": moved_to.display().to_string(),
+                            }),
+                        ) {
+                            report.ledger_errors.push(format!(
+                                "a quarantine incident could not be recorded in {}: {e}",
+                                self.ledger.path().display()
+                            ));
+                        }
+                    }
+                    Err(e) => {
+                        // Give the lock back: holding it would let the next
+                        // save skip this block and truncate the evidence.
+                        // Unlocked, the next save finds the journal again and
+                        // retries the move before anything is created.
+                        self.journal_lock = None;
+                        self.journal = None;
+                        self.journal_error = Some(e.to_string());
+                        return;
+                    }
+                }
+            }
+        }
         let id = self.path.display().to_string();
         match Journal::create(&self.journal_path, text.as_bytes(), &id) {
             Ok(journal) => {
@@ -602,10 +784,6 @@ impl Buffer {
                 self.journal_error = Some(e.to_string());
             }
         }
-        Ok(SaveReport {
-            directory_synced,
-            ownership_kept,
-        })
     }
 }
 

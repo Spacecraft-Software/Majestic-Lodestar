@@ -19,11 +19,12 @@ use crate::ident;
 /// Anthropic/MCP shape).
 pub const PROVIDERS: [&str; 5] = ["json", "anthropic", "openai", "gemini", "mcp"];
 
-/// Every error code `mj` emits — the closed set `schema` publishes.
-pub const ERROR_CODES: [(&str, &str); 6] = [
+/// Every error code `mj` emits — the closed set `schema` publishes. A test
+/// fails if the binary's source names a code this list does not.
+pub const ERROR_CODES: [(&str, &str); 17] = [
     (
         "mj.io",
-        "an I/O error ended a session (stdin or stdout failed)",
+        "an I/O error ended a session or a transcript (stdin or stdout failed)",
     ),
     (
         "mj.usage",
@@ -38,6 +39,10 @@ pub const ERROR_CODES: [(&str, &str); 6] = [
         "the interactive editor is not in this build yet; use the headless surface",
     ),
     (
+        "mj.state.unresolved",
+        "no state directory: MAJESTIC_STATE_DIR, XDG_STATE_HOME and HOME are all unset",
+    ),
+    (
         "adapter.request.malformed",
         "a headless request line that is not an adapter_command.v1 request",
     ),
@@ -45,10 +50,57 @@ pub const ERROR_CODES: [(&str, &str); 6] = [
         "adapter.command.unsupported",
         "a headless command this build does not implement yet",
     ),
+    ("buffer.unknown", "no open buffer has that id"),
+    ("buffer.io", "the file could not be read or written"),
+    ("buffer.not_utf8", "the file is not UTF-8 text"),
+    (
+        "buffer.not_regular",
+        "the path is a directory, FIFO, device or other non-regular file",
+    ),
+    (
+        "buffer.changed_on_disk",
+        "the file changed on disk since it was opened; a save would overwrite that",
+    ),
+    (
+        "buffer.permission_denied",
+        "the file's permissions refuse the read or write",
+    ),
+    (
+        "buffer.no_file",
+        "a buffer opened from content has no file to save to",
+    ),
+    (
+        "buffer.line_out_of_range",
+        "the line number is past the buffer's last line",
+    ),
+    (
+        "hashline.ref.malformed",
+        "an op that is not a hashline.v1 op (unknown op, member, ref or span syntax)",
+    ),
+    (
+        "ed.usage",
+        "an mj ed command it does not accept, or a refused q with unsaved changes",
+    ),
 ];
 
 /// The adapter verbs this build implements.
-pub const ADAPTER_VERBS: [&str; 4] = ["hello", "version", "capabilities", "shutdown"];
+pub const ADAPTER_VERBS: [&str; 15] = [
+    "hello",
+    "version",
+    "capabilities",
+    "shutdown",
+    "buffer.open",
+    "buffer.text",
+    "buffer.list",
+    "buffer.save",
+    "buffer.snapshot",
+    "edit.apply",
+    "hashline.apply",
+    "hashline.tag",
+    "undo",
+    "redo",
+    "recover.status",
+];
 
 struct ToolDef {
     name: &'static str,
@@ -87,6 +139,28 @@ fn tools() -> Vec<ToolDef> {
                 "additionalProperties": false
             }),
             examples: &["mj schema --json", "mj schema --format openai"],
+        },
+        ToolDef {
+            name: "mj_ed",
+            command: "ed",
+            description: "The line editor: tagged reads and hashline edit sets from stdin, one JSON line per command under --json",
+            input: json!({
+                "type": "object",
+                "properties": {"file": {"type": "string", "description": "The file to edit"}},
+                "required": ["file"],
+                "additionalProperties": false
+            }),
+            examples: &[
+                "printf '@tags\\n' | mj ed notes.txt",
+                "printf '@tags\\nw\\nq\\n' | mj ed --json notes.txt",
+            ],
+        },
+        ToolDef {
+            name: "mj_doctor",
+            command: "doctor",
+            description: "Read-only health check: every journal inspected without repair, quarantines counted, the incident ledger summarized; exit 1 when it needs attention",
+            input: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            examples: &["mj doctor --json", "mj doctor"],
         },
         ToolDef {
             name: "mj_headless",
@@ -196,7 +270,8 @@ pub fn describe(mode: &OutputMode, safe_mode: bool) -> Value {
         "capabilities": {
             "headless": ADAPTER_VERBS,
             "tui": false,
-            "ed": false,
+            "ed": true,
+            "doctor": true,
         },
         "maintainer": ident::MAINTAINER,
         "website": ident::WEBSITE,

@@ -22,6 +22,10 @@ serde_json.workspace = true
 stratum.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# The O_NONBLOCK flag only: a FIFO is never opened in blocking mode.
+libc.workspace = true
+
 [dev-dependencies]
 jiff.workspace = true
 

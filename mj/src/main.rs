@@ -4,9 +4,18 @@
 
 //! `mj` — Majestic, Concept C1 (*Lodestar*).
 
+#![expect(
+    clippy::result_large_err,
+    reason = "CliError carries the whole error object; failures are cold paths, and boxing it would complicate every construction site for no measured gain"
+)]
+
 mod cli;
+mod doctor;
+mod ed;
 mod headless;
 mod ident;
+mod ops;
+mod session;
 mod surface;
 
 use std::ffi::OsString;
@@ -186,7 +195,7 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
         });
     }
     if cli.headless {
-        return serve_headless(command);
+        return serve_headless(command, cli.dry_run);
     }
     match &cli.sub {
         Some(Sub::Schema { name }) => match surface::schema(provider(cli), name.as_deref()) {
@@ -206,6 +215,53 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
             let data = surface::describe(mode, cli.safe);
             emit(mode, cli, metadata, data.clone(), || human_describe(&data))
         }
+        Some(Sub::Ed { file }) => {
+            let stdin = io::stdin();
+            let session = session::Session::from_env().dry_run(cli.dry_run);
+            match ed::run(
+                session,
+                file,
+                mode.is_machine(),
+                command,
+                stdin.lock(),
+                io::stdout().lock(),
+                io::stderr().lock(),
+            ) {
+                Ok(true) => ProcessExit::SUCCESS,
+                Ok(false) => ProcessExit::from(ExitCode::Failure.code()),
+                Err(error) => fail(&error, mode.is_machine(), command),
+            }
+        }
+        Some(Sub::Doctor) => {
+            let Some(state) = majestic_core::StateDir::from_env(|k| std::env::var(k).ok()) else {
+                let error = CliError {
+                    class: FailureClass::F2,
+                    code: "mj.state.unresolved".to_owned(),
+                    message: "no state directory: set MAJESTIC_STATE_DIR, XDG_STATE_HOME or HOME"
+                        .to_owned(),
+                    hint: Some(
+                        "env MAJESTIC_STATE_DIR=\"$HOME/.local/state/majestic\" mj doctor"
+                            .to_owned(),
+                    ),
+                    recoverable: true,
+                    exit: ExitCode::Usage,
+                    capability: None,
+                    resource: None,
+                };
+                return fail(&error, mode.is_machine(), command);
+            };
+            let report = doctor::report(&state);
+            let healthy = report["verdict"] == "ok";
+            let metadata = Metadata::new(&ident::IDENTITY, command, mode);
+            let exit = emit(mode, cli, metadata, report.clone(), || {
+                doctor::human(&report)
+            });
+            if healthy || exit != ProcessExit::SUCCESS {
+                exit
+            } else {
+                ProcessExit::from(ExitCode::Failure.code())
+            }
+        }
         None => {
             let error = CliError {
                 class: FailureClass::F2,
@@ -222,9 +278,9 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
     }
 }
 
-fn serve_headless(command: &str) -> ProcessExit {
+fn serve_headless(command: &str, dry_run: bool) -> ProcessExit {
     let stdin = io::stdin();
-    match headless::serve(stdin.lock(), io::stdout().lock()) {
+    match headless::serve(stdin.lock(), io::stdout().lock(), dry_run) {
         Ok(()) => ProcessExit::SUCCESS,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ProcessExit::SUCCESS,
         Err(e) => {
