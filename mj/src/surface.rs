@@ -19,11 +19,12 @@ use crate::ident;
 /// Anthropic/MCP shape).
 pub const PROVIDERS: [&str; 5] = ["json", "anthropic", "openai", "gemini", "mcp"];
 
-/// Every error code `mj` emits — the closed set `schema` publishes.
-pub const ERROR_CODES: [(&str, &str); 6] = [
+/// Every error code `mj` emits — the closed set `schema` publishes. A test
+/// fails if the binary's source names a code this list does not.
+pub const ERROR_CODES: [(&str, &str); 17] = [
     (
         "mj.io",
-        "an I/O error ended a session (stdin or stdout failed)",
+        "an I/O error ended a session or a transcript (stdin or stdout failed)",
     ),
     (
         "mj.usage",
@@ -38,12 +39,47 @@ pub const ERROR_CODES: [(&str, &str); 6] = [
         "the interactive editor is not in this build yet; use the headless surface",
     ),
     (
+        "mj.state.unresolved",
+        "no state directory: MAJESTIC_STATE_DIR, XDG_STATE_HOME and HOME are all unset",
+    ),
+    (
         "adapter.request.malformed",
         "a headless request line that is not an adapter_command.v1 request",
     ),
     (
         "adapter.command.unsupported",
         "a headless command this build does not implement yet",
+    ),
+    ("buffer.unknown", "no open buffer has that id"),
+    ("buffer.io", "the file could not be read or written"),
+    ("buffer.not_utf8", "the file is not UTF-8 text"),
+    (
+        "buffer.not_regular",
+        "the path is a directory, FIFO, device or other non-regular file",
+    ),
+    (
+        "buffer.changed_on_disk",
+        "the file changed on disk since it was opened; a save would overwrite that",
+    ),
+    (
+        "buffer.permission_denied",
+        "the file's permissions refuse the read or write",
+    ),
+    (
+        "buffer.no_file",
+        "a buffer opened from content has no file to save to",
+    ),
+    (
+        "buffer.line_out_of_range",
+        "the line number is past the buffer's last line",
+    ),
+    (
+        "hashline.ref.malformed",
+        "an op that is not a hashline.v1 op (unknown op, member, ref or span syntax)",
+    ),
+    (
+        "ed.usage",
+        "an mj ed command it does not accept, or a refused q with unsaved changes",
     ),
 ];
 

@@ -55,7 +55,7 @@ impl Slot {
 /// The session.
 #[derive(Debug)]
 pub struct Session {
-    state: StateDir,
+    state: Option<StateDir>,
     buffers: BTreeMap<String, Slot>,
     next: u64,
     recovered: usize,
@@ -100,9 +100,11 @@ fn recovery_name(recovery: &Recovery) -> &'static str {
 }
 
 impl Session {
-    /// A session journaling under `state`.
+    /// A session journaling under `state`; with `None`, opening a file is
+    /// refused (scratch buffers still work), so nothing is journaled to a
+    /// guessed, shared location.
     #[must_use]
-    pub fn new(state: StateDir) -> Self {
+    pub fn new(state: Option<StateDir>) -> Self {
         Self {
             state,
             buffers: BTreeMap::new(),
@@ -111,14 +113,11 @@ impl Session {
         }
     }
 
-    /// A session on the state directory the environment names, or a
-    /// per-user directory under the system temporary directory when none
-    /// does.
+    /// A session on the state directory the environment names
+    /// (`MAJESTIC_STATE_DIR`, `XDG_STATE_HOME`, `HOME`).
     #[must_use]
     pub fn from_env() -> Self {
-        let state = StateDir::from_env(|k| std::env::var(k).ok())
-            .unwrap_or_else(|| StateDir::at(std::env::temp_dir().join("majestic-state")));
-        Self::new(state)
+        Self::new(StateDir::from_env(|k| std::env::var(k).ok()))
     }
 
     /// Handles a buffer verb, or `None` when the verb is not one of them.
@@ -132,11 +131,14 @@ impl Session {
             "buffer.text" => self
                 .slot(params)
                 .map(|(_, s)| json!({"text": s.text().to_string()})),
-            "buffer.list" => Ok(json!({"buffers": self.buffers.iter().map(|(id, s)| json!({
-                "buffer_id": id,
-                "path": match s { Slot::File(b) => Value::String(b.path().display().to_string()), Slot::Scratch(_) => Value::Null },
-                "snapshot": snapshot_json(&s.snapshot()),
-            })).collect::<Vec<_>>()})),
+            "buffer.list" => Ok(json!({"buffers": self.buffers.iter().map(|(id, s)| {
+                let mut entry = json!({"buffer_id": id, "snapshot": snapshot_json(&s.snapshot())});
+                // A scratch buffer has no path: the field is omitted, never null.
+                if let Slot::File(b) = s {
+                    entry["path"] = Value::String(b.path().display().to_string());
+                }
+                entry
+            }).collect::<Vec<_>>()})),
             "buffer.snapshot" => self
                 .slot(params)
                 .map(|(_, s)| json!({"snapshot": snapshot_json(&s.snapshot())})),
@@ -189,8 +191,23 @@ impl Session {
         let content = params.get("content").and_then(Value::as_str);
         match (path, content) {
             (Some(path), None) => {
-                let (buffer, report) = Buffer::open(&PathBuf::from(path), &self.state)
-                    .map_err(|e| buffer_error(&e))?;
+                let state = self.state.as_ref().ok_or_else(state_unresolved)?;
+                let (buffer, report) = Buffer::open(&PathBuf::from(path), state)
+                    .map_err(|e| buffer_error(&e, None))?;
+                // One file, one buffer: a second open of a path this session
+                // already holds answers the open buffer, never a second copy
+                // writing the same journal.
+                if let Some((id, slot)) = self
+                    .buffers
+                    .iter()
+                    .find(|(_, s)| matches!(s, Slot::File(b) if b.path() == buffer.path()))
+                {
+                    return Ok(json!({
+                        "buffer_id": id,
+                        "snapshot": snapshot_json(&slot.snapshot()),
+                        "already_open": true,
+                    }));
+                }
                 if report.replayed > 0 {
                     self.recovered += 1;
                 }
@@ -252,8 +269,12 @@ impl Session {
             return Ok(match hashline::apply(slot.text(), &ops) {
                 Outcome::Applied(applied) => json!({
                     "would_apply": true,
+                    "diff": applied.edits.iter().map(|e| json!({
+                        "start": e.start,
+                        "removed": e.removed,
+                        "inserted": e.inserted,
+                    })).collect::<Vec<_>>(),
                     "result_text_digest": blake3::hash(applied.rope.to_string().as_bytes()).to_hex().to_string(),
-                    "edits": applied.edits.len(),
                 }),
                 refused => refusal(&refused),
             });
@@ -292,7 +313,7 @@ impl Session {
                     lines::count(rope)
                 ),
                 ExitCode::NotFound,
-                "mj ed FILE",
+                &json!({"command": "buffer.text", "params": {"buffer_id": self.slot(params).map(|(id, _)| id).unwrap_or_default()}}).to_string(),
             )
         })?;
         Ok(json!({"ref": format!("{line_number}:{}", Tag::of_line(rope, &line))}))
@@ -329,7 +350,7 @@ impl Session {
                 "buffer.no_file",
                 format!("{id} was opened from content and has no file"),
                 ExitCode::Usage,
-                "mj --headless",
+                r#"{"command":"buffer.list"}"#,
             ));
         };
         let report = if force {
@@ -337,7 +358,7 @@ impl Session {
         } else {
             buffer.save()
         }
-        .map_err(|e| buffer_error(&e))?;
+        .map_err(|e| buffer_error(&e, Some(&id)))?;
         Ok(json!({
             "ok": true,
             "directory_synced": report.directory_synced,
@@ -367,28 +388,59 @@ fn unknown_buffer(id: &str) -> CliError {
         "buffer.unknown",
         format!("no open buffer `{}`", majestic_cli::envelope::echo(id)),
         ExitCode::NotFound,
-        "printf '{\"command\":\"buffer.list\"}\\n' | mj --headless",
+        r#"{"command":"buffer.list"}"#,
     )
 }
 
-fn buffer_error(e: &BufferError) -> CliError {
+/// A path as one shell word.
+fn shell_word(path: &std::path::Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
+}
+
+/// The request that retries a save over an outside change, for the
+/// session that holds `id` — the runnable next step on this surface.
+fn force_save_request(id: &str) -> String {
+    json!({"command": "buffer.save", "params": {"buffer_id": id, "force": true}}).to_string()
+}
+
+fn buffer_error(e: &BufferError, id: Option<&str>) -> CliError {
     let (code, exit, hint) = match e {
-        BufferError::NotUtf8 { .. } => ("buffer.not_utf8", ExitCode::Failure, "file FILE"),
+        BufferError::NotUtf8 { path } => (
+            "buffer.not_utf8",
+            ExitCode::Failure,
+            format!("file -- {}", shell_word(path)),
+        ),
+        BufferError::NotRegular { path } => (
+            "buffer.not_regular",
+            ExitCode::Usage,
+            format!("ls -l -- {}", shell_word(path)),
+        ),
         BufferError::ChangedOnDisk { .. } => (
             "buffer.changed_on_disk",
             ExitCode::Conflict,
-            "printf '{\"command\":\"buffer.save\",\"params\":{\"buffer_id\":\"b1\",\"force\":true}}\\n' | mj --headless",
+            force_save_request(id.unwrap_or("b1")),
         ),
-        BufferError::Io { source, .. } if source.kind() == std::io::ErrorKind::PermissionDenied => {
+        BufferError::Io { path, source }
+            if source.kind() == std::io::ErrorKind::PermissionDenied =>
+        {
             (
                 "buffer.permission_denied",
                 ExitCode::PermissionDenied,
-                "ls -l FILE",
+                format!("ls -l -- {}", shell_word(path)),
             )
         }
-        _ => ("buffer.io", ExitCode::Failure, "mj doctor"),
+        _ => ("buffer.io", ExitCode::Failure, "mj doctor".to_owned()),
     };
-    let mut err = error(code, e.to_string(), exit, hint);
+    let mut err = error(code, e.to_string(), exit, &hint);
     err.class = FailureClass::F3;
     err
+}
+
+fn state_unresolved() -> CliError {
+    error(
+        "mj.state.unresolved",
+        "no state directory: set MAJESTIC_STATE_DIR, XDG_STATE_HOME or HOME so journals have a private home",
+        ExitCode::Usage,
+        "env MAJESTIC_STATE_DIR=\"$HOME/.local/state/majestic\" mj doctor",
+    )
 }

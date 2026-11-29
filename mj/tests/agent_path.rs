@@ -326,3 +326,221 @@ fn mj_doctor_reports_and_never_repairs() {
     assert_eq!(report["data"]["quarantined_journals"], 1);
     assert_eq!(report["data"]["ledger"]["counts"]["quarantine"], 1);
 }
+
+/// Review of #7, finding 1: one file, one buffer — a second open of the
+/// same path answers the open buffer, so two copies never share a journal.
+#[test]
+fn opening_a_file_twice_answers_the_open_buffer() {
+    let dir = Scratch::new("twice");
+    let path = dir.file("t.txt", "one\ntwo");
+    let mut mj = Headless::start(&dir.state());
+    let first = mj.call("buffer.open", &json!({"path": path}));
+    let id = first["data"]["buffer_id"].as_str().expect("id").to_owned();
+    let _ = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("2:{}", tag_of("two")), "text": "TWO"}]}),
+    );
+    let second = mj.call("buffer.open", &json!({"path": path}));
+    assert_eq!(second["data"]["buffer_id"], id.as_str());
+    assert_eq!(second["data"]["already_open"], true);
+    assert_eq!(second["data"]["snapshot"]["generation"], 1);
+    let _ = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("one")), "text": "ONE"}]}),
+    );
+    mj.kill();
+    let mut fresh = Headless::start(&dir.state());
+    let reopened = fresh.call("buffer.open", &json!({"path": path}));
+    assert_eq!(reopened["data"]["replayed"], 2, "{reopened}");
+    assert_eq!(reopened["data"]["recovery"], "clean");
+    let id = reopened["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    assert_eq!(
+        fresh.call("buffer.text", &json!({"buffer_id": id}))["data"]["text"],
+        "ONE\nTWO"
+    );
+    fresh.kill();
+}
+
+/// Review of #7, finding 2: `mj ed --dry-run` previews; it writes and
+/// journals nothing.
+#[test]
+fn mj_ed_dry_run_writes_nothing() {
+    let dir = Scratch::new("ed-dry");
+    let path = dir.file("d.txt", "one\n");
+    let script = format!(
+        "h [{{\"op\":\"replace\",\"ref\":\"1:{}\",\"text\":\"CHANGED\"}}]\nw\nq\n",
+        tag_of("one")
+    );
+    let mut child = Command::new(MJ)
+        .args(["ed", "--dry-run", "--json"])
+        .arg(&path)
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", dir.state())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(script.as_bytes())
+        .expect("writes");
+    let out = child.wait_with_output().expect("finishes");
+    let lines: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("transcript line"))
+        .collect();
+    assert_eq!(lines[1]["data"]["would_apply"], true);
+    assert_eq!(lines[2]["data"]["written"], false);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "one\n");
+    let mut mj = Headless::start(&dir.state());
+    let reopened = mj.call("buffer.open", &json!({"path": path}));
+    assert_eq!(reopened["data"]["replayed"], 0, "nothing was journaled");
+    mj.kill();
+}
+
+/// Review of #7, finding 3: a device or a FIFO is refused at once, never
+/// read or blocked on.
+#[cfg(target_os = "linux")]
+#[test]
+fn non_regular_files_are_refused_without_blocking() {
+    let dir = Scratch::new("special");
+    let mut mj = Headless::start(&dir.state());
+    let zero = mj.call("buffer.open", &json!({"path": "/dev/zero"}));
+    assert_eq!(zero["error"]["code"], "buffer.not_regular", "{zero}");
+    assert!(
+        zero["error"]["hint"]
+            .as_str()
+            .is_some_and(|h| h.contains("/dev/zero"))
+    );
+    let fifo = dir.0.join("fifo");
+    if Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        let answer = mj.call("buffer.open", &json!({"path": fifo}));
+        assert_eq!(answer["error"]["code"], "buffer.not_regular", "{answer}");
+    }
+    let dir_open = mj.call("buffer.open", &json!({"path": dir.0}));
+    assert_eq!(dir_open["error"]["code"], "buffer.not_regular");
+    mj.kill();
+}
+
+/// Review of #7, findings 4, 7 and 9: the dry run carries the pinned
+/// `diff`; an op member outside its schema branch is malformed; a scratch
+/// buffer's list entry omits `path` rather than nulling it.
+#[test]
+fn dry_run_diffs_strict_ops_and_no_nulls() {
+    let dir = Scratch::new("shapes");
+    let path = dir.file("s.txt", "a\n");
+    let mut mj = Headless::start(&dir.state());
+    let id = mj.call("buffer.open", &json!({"path": path}))["data"]["buffer_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let dry = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "dry_run": true, "ops": [{"op": "replace", "ref": format!("1:{}", tag_of("a")), "text": "b"}]}),
+    );
+    let diff = dry["data"]["diff"].as_array().expect("a diff");
+    assert_eq!(diff[0]["removed"], "a\n");
+    assert_eq!(diff[0]["inserted"], "b\n");
+    let stray = mj.call(
+        "edit.apply",
+        &json!({"buffer_id": id, "ops": [{"op": "delete", "ref": format!("1:{}", tag_of("a")), "col_range": [0, 1]}]}),
+    );
+    assert_eq!(stray["error"]["code"], "hashline.ref.malformed", "{stray}");
+    let _ = mj.call("buffer.open", &json!({"content": "x"}));
+    let list = mj.call("buffer.list", &json!({}));
+    for entry in list["data"]["buffers"].as_array().expect("buffers") {
+        assert!(
+            !entry
+                .as_object()
+                .expect("object")
+                .values()
+                .any(Value::is_null),
+            "{entry}"
+        );
+    }
+    mj.kill();
+}
+
+/// Review of #7, finding 5: with no state directory, a file is refused
+/// rather than journaled to a shared guess.
+#[test]
+fn no_state_directory_refuses_files() {
+    let dir = Scratch::new("nostate");
+    let path = dir.file("n.txt", "x\n");
+    let mut child = Command::new(MJ)
+        .arg("--headless")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    let request = format!(
+        "{}\n{}\n",
+        json!({"command": "buffer.open", "params": {"path": path}}),
+        json!({"command": "buffer.open", "params": {"content": "fine"}})
+    );
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(request.as_bytes())
+        .expect("writes");
+    let out = child.wait_with_output().expect("finishes");
+    let replies: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("reply"))
+        .collect();
+    assert_eq!(replies[0]["error"]["code"], "mj.state.unresolved");
+    assert_eq!(
+        replies[1]["data"]["journaled"], false,
+        "scratch still works"
+    );
+    let doctor = Command::new(MJ)
+        .args(["doctor", "--json"])
+        .env_clear()
+        .output()
+        .expect("runs");
+    assert_eq!(doctor.status.code(), Some(2));
+}
+
+/// Review of #7, finding 8: a transcript that cannot be written is a failed
+/// run, not a silent success.
+#[cfg(target_os = "linux")]
+#[test]
+fn mj_ed_reports_a_failed_transcript() {
+    let dir = Scratch::new("full");
+    let path = dir.file("f.txt", "x\n");
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full");
+    let mut child = Command::new(MJ)
+        .args(["ed", "--json"])
+        .arg(&path)
+        .env_clear()
+        .env("MAJESTIC_STATE_DIR", dir.state())
+        .stdin(Stdio::piped())
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(b"t\nq\n")
+        .expect("writes");
+    let out = child.wait_with_output().expect("finishes");
+    assert_eq!(out.status.code(), Some(1));
+    let err: Value = serde_json::from_slice(&out.stderr).expect("an error object");
+    assert_eq!(err["error"]["code"], "mj.io");
+}

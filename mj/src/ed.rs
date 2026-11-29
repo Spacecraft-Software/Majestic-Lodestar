@@ -47,7 +47,7 @@ fn usage(message: &str) -> CliError {
         class: FailureClass::F2,
         code: "ed.usage".to_owned(),
         message: message.to_owned(),
-        hint: Some("printf 't\\n' | mj ed FILE".to_owned()),
+        hint: Some("mj ed --help".to_owned()),
         recoverable: true,
         exit: ExitCode::Usage,
         capability: None,
@@ -67,6 +67,8 @@ struct Ed {
     buffer: String,
     modified: bool,
     warned_quit: bool,
+    /// `--dry-run`: edits are previews, nothing is journaled or written.
+    dry_run: bool,
 }
 
 impl Ed {
@@ -105,31 +107,36 @@ impl Ed {
                 .text()
                 .map(|text| Reply::Text(text.clone(), json!({"text": text}))),
             "h" => match serde_json::from_str::<Value>(rest) {
-                Ok(ops) => self.call("edit.apply", &[("ops", ops)]).map(|data| {
-                    let applied = data["ok"] == true;
-                    if applied {
-                        self.modified = true;
-                    }
-                    let summary = if applied {
-                        String::new()
-                    } else {
-                        format!(
-                            "? {}{}\n",
-                            data["reason"].as_str().unwrap_or("rejected"),
-                            data["stale_refs"]
-                                .as_array()
-                                .map(|r| format!(
-                                    ": now {}",
-                                    r.iter()
-                                        .filter_map(Value::as_str)
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                ))
-                                .unwrap_or_default()
-                        )
-                    };
-                    Reply::Text(summary, data)
-                }),
+                Ok(ops) => self
+                    .call(
+                        "edit.apply",
+                        &[("ops", ops), ("dry_run", Value::Bool(self.dry_run))],
+                    )
+                    .map(|data| {
+                        let applied = data["ok"] == true;
+                        if applied {
+                            self.modified = true;
+                        }
+                        let summary = if applied {
+                            String::new()
+                        } else {
+                            format!(
+                                "? {}{}\n",
+                                data["reason"].as_str().unwrap_or("rejected"),
+                                data["stale_refs"]
+                                    .as_array()
+                                    .map(|r| format!(
+                                        ": now {}",
+                                        r.iter()
+                                            .filter_map(Value::as_str)
+                                            .collect::<Vec<_>>()
+                                            .join(" ")
+                                    ))
+                                    .unwrap_or_default()
+                            )
+                        };
+                        Reply::Text(summary, data)
+                    }),
                 Err(e) => Err(usage(&format!(
                     "`h` takes a JSON array of hashline.v1 ops: {e}"
                 ))),
@@ -142,6 +149,11 @@ impl Ed {
                     }
                     Reply::Text(String::new(), data)
                 }),
+            // Under --dry-run a write is reported, never made.
+            "w" | "w!" if self.dry_run => Ok(Reply::Text(
+                String::new(),
+                json!({"would_write": true, "written": false}),
+            )),
             "w" | "w!" => self
                 .call("buffer.save", &[("force", Value::Bool(cmd == "w!"))])
                 .map(|data| {
@@ -168,6 +180,19 @@ impl Ed {
     }
 }
 
+fn io_failure(e: &std::io::Error) -> CliError {
+    CliError {
+        class: FailureClass::F3,
+        code: "mj.io".to_owned(),
+        message: format!("the transcript could not be written: {e}"),
+        hint: Some("mj doctor".to_owned()),
+        recoverable: true,
+        exit: ExitCode::Failure,
+        capability: None,
+        resource: None,
+    }
+}
+
 /// Runs `mj ed` on `path`, reading commands from `input`. Returns whether
 /// every command succeeded.
 ///
@@ -178,6 +203,7 @@ impl Ed {
 pub fn run(
     path: &Path,
     machine: bool,
+    dry_run: bool,
     command_line: &str,
     input: impl BufRead,
     mut out: impl Write,
@@ -193,7 +219,7 @@ pub fn run(
     let buffer = opened["buffer_id"].as_str().unwrap_or("b1").to_owned();
     if machine {
         let line = json!({"command": "open", "ok": true, "data": opened});
-        let _ = writeln!(out, "{line}");
+        writeln!(out, "{line}").map_err(|e| io_failure(&e))?;
     } else if opened["replayed"].as_u64().is_some_and(|n| n > 0) {
         let _ = writeln!(
             err,
@@ -206,6 +232,7 @@ pub fn run(
         buffer,
         modified: opened["replayed"].as_u64().is_some_and(|n| n > 0),
         warned_quit: false,
+        dry_run,
     };
     let mut all_ok = true;
     for line in input.lines() {
@@ -213,42 +240,49 @@ pub fn run(
         let line = line.trim_end_matches('\r');
         let reply = ed.run(line.trim());
         let done = matches!(reply, Reply::Quit);
-        match reply {
+        // The transcript is the result: a write that fails is a failed run,
+        // never a truncated transcript presented as success.
+        let written = match reply {
             Reply::Text(text, data) => {
                 if machine {
-                    let _ = writeln!(
+                    writeln!(
                         out,
                         "{}",
                         json!({"command": line, "ok": true, "data": data})
-                    );
+                    )
                 } else {
-                    let _ = write!(out, "{text}");
+                    write!(out, "{text}")
                 }
             }
             Reply::Error(e) => {
                 all_ok = false;
                 if machine {
                     let body = e.to_json(command_line, &envelope::now(), ident::DOCS_BASE);
-                    let _ = writeln!(
+                    writeln!(
                         out,
                         "{}",
                         json!({"command": line, "ok": false, "error": body["error"]})
-                    );
+                    )
                 } else {
                     let _ = writeln!(err, "? {}", envelope::echo(&e.message));
+                    Ok(())
                 }
             }
             Reply::Quit => {
                 if machine {
-                    let _ = writeln!(
+                    writeln!(
                         out,
                         "{}",
                         json!({"command": line, "ok": true, "data": {"quit": true}})
-                    );
+                    )
+                } else {
+                    Ok(())
                 }
             }
-        }
-        let _ = out.flush();
+        };
+        written
+            .and_then(|()| out.flush())
+            .map_err(|e| io_failure(&e))?;
         if done {
             break;
         }

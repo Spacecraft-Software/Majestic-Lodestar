@@ -71,6 +71,13 @@ pub enum BufferError {
     /// The buffer has no file to save to.
     #[error("the buffer has no file")]
     NoFile,
+    /// The path names something other than a regular file (a directory, a
+    /// FIFO, a device): it is refused before anything reads from it.
+    #[error("{path} is not a regular file")]
+    NotRegular {
+        /// The path.
+        path: PathBuf,
+    },
     /// The file changed on disk since the buffer read it; saving would
     /// overwrite those changes. [`Buffer::save_over`] saves anyway.
     #[error("{path} changed on disk since it was opened; saving would overwrite that change")]
@@ -135,6 +142,9 @@ pub struct Buffer {
     disk_hash: Option<[u8; 32]>,
     /// Set by a background fsync that failed; the next append retries.
     sync_failed: Arc<AtomicBool>,
+    /// The exclusive hold on this file's journal, while the buffer has it;
+    /// held for its `Drop`, which releases the lock with the buffer.
+    journal_lock: Option<journal::Lock>,
     /// Tickets for background fsyncs: only the latest-issued may clear
     /// `sync_failed`, so an older sync finishing late cannot erase a newer
     /// failure.
@@ -182,6 +192,32 @@ fn canonical(path: &Path) -> PathBuf {
     }
 }
 
+/// Reads a regular file and nothing else. The path is checked before it is
+/// opened, so a FIFO or a device is refused without blocking or reading;
+/// the opened handle is checked again, so a swap between the two cannot
+/// slip one through; and the open never blocks.
+fn read_regular(path: &Path) -> Result<Vec<u8>, BufferError> {
+    use std::io::Read as _;
+    let not_regular = || BufferError::NotRegular {
+        path: path.to_owned(),
+    };
+    let meta = fs::metadata(path).map_err(io_error(path))?;
+    if !meta.is_file() {
+        return Err(not_regular());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    let mut file = options.open(path).map_err(io_error(path))?;
+    if !file.metadata().map_err(io_error(path))?.is_file() {
+        return Err(not_regular());
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(io_error(path))?;
+    Ok(bytes)
+}
+
 fn hash_of(bytes: &[u8]) -> [u8; 32] {
     *blake3::hash(bytes).as_bytes()
 }
@@ -206,10 +242,12 @@ impl Buffer {
     /// [`OpenReport`].
     pub fn open(path: &Path, state: &StateDir) -> Result<(Self, OpenReport), BufferError> {
         let path = canonical(path);
-        let (bytes, created) = match fs::read(&path) {
+        let (bytes, created) = match read_regular(&path) {
             Ok(bytes) => (bytes, false),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (Vec::new(), true),
-            Err(e) => return Err(io_error(&path)(e)),
+            Err(BufferError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                (Vec::new(), true)
+            }
+            Err(e) => return Err(e),
         };
         let disk_hash = (!created).then(|| hash_of(&bytes));
         let text = String::from_utf8(bytes)
@@ -226,6 +264,7 @@ impl Buffer {
             disk_hash,
             sync_failed: Arc::new(AtomicBool::new(false)),
             sync_issued: Arc::new(AtomicU64::new(0)),
+            journal_lock: None,
         };
         let mut report = OpenReport {
             created,
@@ -245,6 +284,9 @@ impl Buffer {
     /// Recovers, logs each repair as it happens, replays, and starts the
     /// journal. Returns why the buffer runs unjournaled, on failure.
     fn start_journal(&mut self, base: &[u8], report: &mut OpenReport) -> Result<(), String> {
+        // Hold the journal before touching it: another editor of this file
+        // keeps its journal, untouched, and this buffer runs unjournaled.
+        self.journal_lock = Some(journal::lock(&self.journal_path).map_err(|e| e.to_string())?);
         let id = self.path.display().to_string();
         let mut recovered = Journal::recover(&self.journal_path).map_err(|e| e.to_string())?;
         self.log_repair(&recovered.recovery, report);
@@ -511,10 +553,10 @@ impl Buffer {
     /// what the buffer read; [`BufferError::Io`] when the write, sync or
     /// rename fails, in which case the file on disk is the old one.
     pub fn save(&mut self) -> Result<SaveReport, BufferError> {
-        let on_disk = match fs::read(&self.path) {
+        let on_disk = match read_regular(&self.path) {
             Ok(bytes) => Some(hash_of(&bytes)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(io_error(&self.path)(e)),
+            Err(BufferError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
         };
         if on_disk != self.disk_hash {
             return Err(BufferError::ChangedOnDisk {

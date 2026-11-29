@@ -420,3 +420,59 @@ fn the_headless_surface_holds_requests_to_the_frozen_shape() {
     );
     assert_eq!(replies[1]["id"], 1);
 }
+
+/// Review of #7, finding 6: `mj schema` publishes every error code the
+/// binary's source can emit — no code exists outside the closed set.
+#[test]
+fn schema_lists_every_emitted_error_code() {
+    let doc = json(&mj(&["schema", "--json"], &[], ""));
+    let listed: Vec<String> = doc["data"]["error_codes"]
+        .as_array()
+        .expect("error codes")
+        .iter()
+        .map(|c| c["code"].as_str().expect("code").to_owned())
+        .collect();
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut emitted = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(&src).expect("src") {
+        let path = entry.expect("entry").path();
+        if path.file_name().is_some_and(|n| n == "surface.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("reads");
+        // Codes appear as `code: "x.y"`, as the first argument of an
+        // error(...) helper, or as the first item of a (code, exit, hint)
+        // tuple; each is a quoted dotted lowercase word.
+        for (i, _) in text.match_indices('"') {
+            let rest = &text[i + 1..];
+            let Some(end) = rest.find('"') else { continue };
+            let word = &rest[..end];
+            let dotted = word.contains('.')
+                && word.split('.').all(|p| {
+                    !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                });
+            let before = text[..i].trim_end();
+            let introduced = before.ends_with("code:")
+                || before.ends_with("error(")
+                || (before.ends_with('(')
+                    && rest[end + 1..]
+                        .trim_start()
+                        .strip_prefix(',')
+                        .is_some_and(|after| after.trim_start().starts_with("ExitCode")));
+            // A file name such as `adapter_command.v1.json` never passes the
+            // `dotted` test: its parts carry digits.
+            if dotted && introduced {
+                emitted.insert(word.to_owned());
+            }
+        }
+    }
+    let missing: Vec<&String> = emitted.iter().filter(|c| !listed.contains(c)).collect();
+    assert!(
+        missing.is_empty(),
+        "emitted but not in mj schema: {missing:?}"
+    );
+    assert!(
+        emitted.len() >= 10,
+        "the scan found too few codes: {emitted:?}"
+    );
+}

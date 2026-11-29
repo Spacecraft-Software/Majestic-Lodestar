@@ -16,9 +16,19 @@ use stratum::hashline::{LineRef, Op, Span};
 /// A description of what is wrong with it.
 pub fn parse_op(value: &Value) -> Result<Op, String> {
     let obj = value.as_object().ok_or("an op is a JSON object")?;
-    let known = ["op", "ref", "span", "text", "col_range"];
-    if let Some(key) = obj.keys().find(|k| !known.contains(&k.as_str())) {
-        return Err(format!("unknown op member `{key}`"));
+    // The members each op's branch of the Frozen schema allows
+    // (additionalProperties: false per branch, not across them).
+    let allowed: &[&str] = match obj.get("op").and_then(Value::as_str) {
+        Some("replace") => &["op", "ref", "text", "col_range"],
+        Some("insert_after" | "insert_before") => &["op", "ref", "text"],
+        Some("replace_span") => &["op", "span", "text"],
+        Some("delete") => &["op", "ref"],
+        Some("delete_span") => &["op", "span"],
+        Some(other) => return Err(format!("unknown op `{other}`")),
+        None => return Err("missing `op`".to_owned()),
+    };
+    if let Some(key) = obj.keys().find(|k| !allowed.contains(&k.as_str())) {
+        return Err(format!("`{key}` is not a member of this op"));
     }
     let field = |name: &str| obj.get(name).and_then(Value::as_str);
     let text = || {

@@ -220,6 +220,7 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
             match ed::run(
                 file,
                 mode.is_machine(),
+                cli.dry_run,
                 command,
                 stdin.lock(),
                 io::stdout().lock(),
@@ -231,10 +232,23 @@ fn dispatch(cli: &Cli, mode: &OutputMode, command: &str) -> ProcessExit {
             }
         }
         Some(Sub::Doctor) => {
-            let state = majestic_core::StateDir::from_env(|k| std::env::var(k).ok())
-                .unwrap_or_else(|| {
-                    majestic_core::StateDir::at(std::env::temp_dir().join("majestic-state"))
-                });
+            let Some(state) = majestic_core::StateDir::from_env(|k| std::env::var(k).ok()) else {
+                let error = CliError {
+                    class: FailureClass::F2,
+                    code: "mj.state.unresolved".to_owned(),
+                    message: "no state directory: set MAJESTIC_STATE_DIR, XDG_STATE_HOME or HOME"
+                        .to_owned(),
+                    hint: Some(
+                        "env MAJESTIC_STATE_DIR=\"$HOME/.local/state/majestic\" mj doctor"
+                            .to_owned(),
+                    ),
+                    recoverable: true,
+                    exit: ExitCode::Usage,
+                    capability: None,
+                    resource: None,
+                };
+                return fail(&error, mode.is_machine(), command);
+            };
             let report = doctor::report(&state);
             let healthy = report["verdict"] == "ok";
             let metadata = Metadata::new(&ident::IDENTITY, command, mode);
