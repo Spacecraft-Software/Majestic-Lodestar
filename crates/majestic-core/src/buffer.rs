@@ -288,9 +288,11 @@ impl Buffer {
                     .header
                     .as_ref()
                     .is_none_or(|h| h.written_against(text.as_bytes()));
+                // Recovery's order: a corrupt journal is quarantined first,
+                // and a quarantined one is not set aside again for its base.
                 report.would_recover = Some(match peeked.state {
-                    _ if !fits => "base-mismatch",
                     "corrupt" => "quarantined",
+                    _ if !fits => "base-mismatch",
                     other => other,
                 });
                 if fits {

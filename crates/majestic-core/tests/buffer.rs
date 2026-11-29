@@ -474,3 +474,40 @@ fn a_late_lock_sets_the_previous_holders_journal_aside() {
         "{events:?}"
     );
 }
+
+/// A preview predicts what a real open does: a corrupt journal for content
+/// that has since changed is quarantined (recovery's first move), not set
+/// aside for its base.
+#[test]
+fn a_preview_predicts_a_corrupt_stale_journal_as_quarantined() {
+    let dir = Scratch::new("preview-corrupt");
+    let path = dir.file("c.txt", "a\n");
+    let state = dir.state();
+    let journal = {
+        let mut first = open(&path, &state);
+        let header = fs::metadata(first.journal_path()).expect("journal").len();
+        for _ in 0..3 {
+            assert!(first.edit(insert(0, "1")).expect("edit").journaled);
+        }
+        let journal = first.journal_path().to_owned();
+        drop(first);
+        // Damage the first of three equal records: intact records follow
+        // it, so the journal is corrupt, not torn.
+        let mut bytes = fs::read(&journal).expect("journal");
+        let record = (bytes.len() as u64 - header) / 3;
+        let at = usize::try_from(header + record / 2).expect("offset");
+        bytes[at] ^= 0xff;
+        fs::write(&journal, &bytes).expect("damage");
+        journal
+    };
+    fs::write(&path, "changed\n").expect("change the file");
+    let (_, preview) = Buffer::preview(&path, &state).expect("previews");
+    assert!(journal.exists(), "the preview moved nothing");
+    let (_, real) = Buffer::open(&path, &state).expect("opens");
+    assert!(
+        matches!(real.recovery, Some(Recovery::Quarantined { .. })),
+        "{real:?}"
+    );
+    assert_eq!(preview.would_recover, Some("quarantined"), "{preview:?}");
+    assert_eq!(preview.replayed, real.replayed);
+}
