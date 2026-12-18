@@ -6,7 +6,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # AGENTS.md — Majestic (Lodestar, Concept C1)
 
 The authoritative context file for any coding agent working in this repository
-(Standard §5.7). `CLAUDE.md` imports it and adds only Claude-specific context.
+(Standard §5.7), and the only one: there is no `CLAUDE.md`. Claude-specific
+notes sit in their own section at the end.
 
 ## What this is
 
@@ -99,3 +100,23 @@ Progress is read off the requirement set, not estimated: `contract/trace.toml`
 maps each `MJ-*` requirement identifier from the specification's SDD index to
 the tests that verify it, and `tools/progress.py` prints the Standard §17.1
 block from it.
+
+## Claude Code
+
+Only Claude Code acts on this section; other harnesses can skip it.
+
+### Skills to load
+
+- **`microsoft-rust-guidelines`** before writing or modifying any `.rs` file,
+  then **`spacecraft-rust-guidelines`** for concurrency or latency work.
+- **`spacecraft-steelbore-standard`** governs everything here.
+- **`spacecraft-cli-standard`** and **`spacecraft-agentic-cli`** for the `mj`
+  CLI surface; **`spacecraft-tui-protocols`** for Penumbra's terminal
+  protocols; **`steelbore-color-palette`** before any theme token work;
+  **`spacecraft-accessibility-support`** for the accessible mode.
+- **`spacecraft-missing-pkg`** when a tool is missing — never `sudo`.
+
+### Reviews
+
+Run the `oc-glm-review` agent on each committed branch before merging, and
+`oc-glm-security` as well for sensitive changes.
